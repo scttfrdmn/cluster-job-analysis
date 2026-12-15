@@ -386,7 +386,7 @@ Columns are matched by header name (case-insensitive):
 | `user`, `uid`, `username` | `user_0001`, `user_0002`, ... |
 | `group`, `gid`, `groupname` | `group_0001`, ... |
 | `account` | `account_0001`, ... |
-| `partition`, `queue`, `qos`, `reservation` | `partition_0001`, `queue_0001`, `qos_0001`, `reservation_0001`; comma-separated lists are mapped element by element |
+| `partition`, `queue`, `qos`, `reservation` | `partition_0001`, `queue_0001`, `qos_0001`, `reservation_0001`; comma-separated lists are mapped element by element. The `*` that `sinfo` adds to the default partition is kept (`compute*` becomes `partition_0001*`), so it gets the same ID as in job files |
 | `pe_name` (UGE parallel environment) | `pe_0001`, ... |
 | `hostname`, `nodename`, `nodelist`, `host`, `node`, `exec_host` | `node_0001`, ...; host lists such as `node[001-004,007]` are expanded and each host is mapped. PBS `/0*4` suffixes and `+` separators are kept. `None assigned` is kept |
 | `job_name`, `jobname` | blank by default. `--job-names hash` writes a keyed per-user hash (`job_<hex>`), so repeated runs of one job can still be linked. `--job-names keep` passes names through unchanged |
