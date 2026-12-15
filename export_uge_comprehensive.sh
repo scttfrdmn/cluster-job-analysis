@@ -206,6 +206,37 @@ def field_coverage_summary(records, fieldnames):
         flag = ' ← empty' if count == 0 else (' ← partial' if pct < 50 else '')
         print(f"  {f:25s} {pct:3d}%{flag}", file=sys.stderr)
 
+
+# BEGIN qacct_mem_mb: keep identical in export_uge_comprehensive.sh and
+# export_uge_data.sh (a test checks this).
+QACCT_MEM_RE = re.compile(r'^(\d+(?:\.\d+)?)([KMGTP]?)B?$', re.IGNORECASE)
+QACCT_MEM_MULTIPLIERS = {'': 1, 'K': 1024, 'M': 1024 ** 2, 'G': 1024 ** 3,
+                         'T': 1024 ** 4, 'P': 1024 ** 5}
+
+
+def qacct_mem_mb(value, unit_bytes=1):
+    """Convert a qacct memory value to whole MB (MiB), or '' if not reported.
+
+    qacct prints memory with a 1024-based suffix: '2.479G' (SGE, OGS, Univa
+    and Altair Grid Engine) or '2.479GB' (Son of Grid Engine). Values below
+    1 KiB have no suffix, and some builds print every value as a plain
+    number, so a plain number is a count of unit_bytes: 1 for maxvmem, which
+    is in bytes, and 1024 for ru_maxrss, which is getrusage's KB. Son of Grid
+    Engine prints ru_maxrss with the same suffixes without converting it from
+    KB, so its '7.004KB' is 7.004 * 1024 KB; multiplying by unit_bytes
+    covers that too. Zero means the value wasn't collected, so it is blank,
+    as is anything that can't be read.
+    """
+    match = QACCT_MEM_RE.match((value or '').strip())
+    if not match:
+        return ''
+    size = float(match.group(1)) * QACCT_MEM_MULTIPLIERS[match.group(2).upper()] * unit_bytes
+    if size <= 0:
+        return ''
+    return str(int(size / (1024 * 1024)))
+# END qacct_mem_mb
+
+
 # Read PE configurations
 pe_configs = {}
 try:
@@ -323,25 +354,8 @@ for line in lines:
                     current_record['pe_tasks'] = value
 
             elif key == 'maxvmem':
-                # Maximum virtual memory USED (not requested!)
-                mem_str = value
-                # Parse formats: "8.000G", "8192.000M", "8388608.000K"
-                mem_match = re.match(r'^([\d.]+)([GMKT])?$', mem_str.strip())
-                if mem_match:
-                    mem_value = float(mem_match.group(1))
-                    mem_unit = mem_match.group(2) if mem_match.group(2) else 'M'
-
-                    # Convert to MB
-                    if mem_unit == 'G':
-                        mem_mb = int(mem_value * 1024)
-                    elif mem_unit == 'K':
-                        mem_mb = int(mem_value / 1024)
-                    elif mem_unit == 'T':
-                        mem_mb = int(mem_value * 1024 * 1024)
-                    else:  # M
-                        mem_mb = int(mem_value)
-
-                    current_record['mem_used'] = str(mem_mb)
+                # Peak virtual memory USED (not requested), in bytes
+                current_record['maxvmem_mb'] = qacct_mem_mb(value)
 
             elif key == 'cpu':
                 # CPU time used (in seconds)
@@ -358,16 +372,9 @@ for line in lines:
                     pass
 
             elif key == 'ru_maxrss':
-                # Resident set size as fallback for mem_used (when maxvmem not available)
-                # ru_maxrss reflects actual memory used, not requested
-                if 'mem_used' not in current_record or not current_record['mem_used']:
-                    # ru_maxrss is in KB
-                    try:
-                        mem_kb = float(value)
-                        mem_mb = int(mem_kb / 1024)
-                        current_record['mem_used'] = str(mem_mb)
-                    except Exception:
-                        pass
+                # Peak resident set size, in KB: the fallback for mem_used
+                # when maxvmem isn't reported
+                current_record['ru_maxrss_mb'] = qacct_mem_mb(value, 1024)
 
             elif key == 'submission_time':
                 # Parse UGE date format
@@ -472,6 +479,7 @@ output_records = []
 for rec in records:
     # Ensure all fields exist with defaults
     row = {k: rec.get(k, '') for k in fieldnames}
+    row['mem_used'] = rec.get('maxvmem_mb') or rec.get('ru_maxrss_mb', '')
     row['scheduler'] = scheduler
     row['scheduler_version'] = scheduler_version
 

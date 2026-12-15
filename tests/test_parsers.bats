@@ -1033,7 +1033,63 @@ print(''.join(r['runaway'] for r in csv.DictReader(open('$TMPDIR/slurm_out.csv')
     run_python_block export_uge_data.sh 1 \
         "$FIXTURES/uge/qacct.txt" "$TMPDIR/out.csv" uge test
     assert_csv_field "$TMPDIR/out.csv" 1 mem_req ""
-    assert_csv_field "$TMPDIR/out.csv" 1 mem_used 55834214400.000
+    # maxvmem 52.000G, in MB (#31)
+    assert_csv_field "$TMPDIR/out.csv" 1 mem_used 53248
+}
+
+# ---------------------------------------------------------------------------
+# UGE: qacct memory values (#31)
+# ---------------------------------------------------------------------------
+# qacct_memory.txt has one job per way qacct prints maxvmem and ru_maxrss.
+
+# Expected mem_used (MB) for jobs 4001-4007, in order.
+UGE_MEM_EXPECTED=(
+    1015     # 4001 maxvmem 1015.188M (SGE, OGS, Univa/Altair)
+    2538     # 4002 maxvmem 2.479GB (Son of Grid Engine)
+    53247    # 4003 maxvmem 55834214400.000: plain number is bytes (53247.66 MB)
+    990      # 4004 maxvmem 0.000, so ru_maxrss 1014384 (KB)
+    7        # 4005 maxvmem 0.000B, so ru_maxrss 7.004KB (SoGE: 7.004 * 1024 KB)
+    ""       # 4006 nothing collected: blank, not 0
+    1572864  # 4007 maxvmem 1.500T
+)
+
+@test "UGE memory: comprehensive exporter converts every qacct format to MB" {
+    run_python_block export_uge_comprehensive.sh 1 \
+        "$FIXTURES/uge/qacct_memory.txt" /dev/null "$TMPDIR/out.csv" uge GE test
+    local i
+    for i in "${!UGE_MEM_EXPECTED[@]}"; do
+        assert_csv_field "$TMPDIR/out.csv" $((i + 1)) mem_used "${UGE_MEM_EXPECTED[$i]}"
+    done
+}
+
+@test "UGE memory: data exporter converts every qacct format to MB" {
+    run_python_block export_uge_data.sh 1 \
+        "$FIXTURES/uge/qacct_memory.txt" "$TMPDIR/out.csv" uge test
+    local i
+    for i in "${!UGE_MEM_EXPECTED[@]}"; do
+        assert_csv_field "$TMPDIR/out.csv" $((i + 1)) mem_used "${UGE_MEM_EXPECTED[$i]}"
+    done
+}
+
+@test "UGE memory: both exporters agree on the main fixture" {
+    run_python_block export_uge_comprehensive.sh 1 \
+        "$FIXTURES/uge/qacct.txt" /dev/null "$TMPDIR/comp.csv" uge GE test
+    run_python_block export_uge_data.sh 1 \
+        "$FIXTURES/uge/qacct.txt" "$TMPDIR/data.csv" uge test
+    # maxvmem 52.000G, 10.000G, 100.000G
+    for row_value in "1 53248" "2 10240" "3 102400"; do
+        set -- $row_value
+        assert_csv_field "$TMPDIR/comp.csv" "$1" mem_used "$2"
+        assert_csv_field "$TMPDIR/data.csv" "$1" mem_used "$2"
+    done
+}
+
+@test "UGE memory: qacct_mem_mb is the same code in both exporters" {
+    extract() {
+        awk '/^# BEGIN qacct_mem_mb/,/^# END qacct_mem_mb/' "$REPO_ROOT/$1"
+    }
+    [ -n "$(extract export_uge_comprehensive.sh)" ]
+    diff <(extract export_uge_comprehensive.sh) <(extract export_uge_data.sh)
 }
 
 @test "No made-up values: HTCondor leaves missing group, CPUs and nodes blank" {

@@ -1,0 +1,133 @@
+==============================================================
+qname        all.q
+hostname     node301
+group        bio
+owner        mem4001
+project      proj_m
+jobname      mem_test
+jobnumber    4001
+taskid       undefined
+qsub_time    Mon Jan 15 08:00:00 2024
+start_time   Mon Jan 15 08:01:00 2024
+end_time     Mon Jan 15 08:11:00 2024
+granted_pe   NONE
+slots        1
+failed       0
+exit_status  0
+ru_wallclock 600
+ru_maxrss    1014384
+maxvmem      1015.188M
+==============================================================
+qname        all.q
+hostname     node301
+group        bio
+owner        mem4002
+project      proj_m
+jobname      mem_test
+jobnumber    4002
+taskid       undefined
+qsub_time    Mon Jan 15 08:00:00 2024
+start_time   Mon Jan 15 08:01:00 2024
+end_time     Mon Jan 15 08:11:00 2024
+granted_pe   NONE
+slots        1
+failed       0
+exit_status  0
+ru_wallclock 600
+ru_maxrss    2.400GB
+maxvmem      2.479GB
+==============================================================
+qname        all.q
+hostname     node301
+group        bio
+owner        mem4003
+project      proj_m
+jobname      mem_test
+jobnumber    4003
+taskid       undefined
+qsub_time    Mon Jan 15 08:00:00 2024
+start_time   Mon Jan 15 08:01:00 2024
+end_time     Mon Jan 15 08:11:00 2024
+granted_pe   NONE
+slots        1
+failed       0
+exit_status  0
+ru_wallclock 600
+ru_maxrss    46137344
+maxvmem      55834214400.000
+==============================================================
+qname        all.q
+hostname     node301
+group        bio
+owner        mem4004
+project      proj_m
+jobname      mem_test
+jobnumber    4004
+taskid       undefined
+qsub_time    Mon Jan 15 08:00:00 2024
+start_time   Mon Jan 15 08:01:00 2024
+end_time     Mon Jan 15 08:11:00 2024
+granted_pe   NONE
+slots        1
+failed       0
+exit_status  0
+ru_wallclock 600
+ru_maxrss    1014384
+maxvmem      0.000
+==============================================================
+qname        all.q
+hostname     node301
+group        bio
+owner        mem4005
+project      proj_m
+jobname      mem_test
+jobnumber    4005
+taskid       undefined
+qsub_time    Mon Jan 15 08:00:00 2024
+start_time   Mon Jan 15 08:01:00 2024
+end_time     Mon Jan 15 08:11:00 2024
+granted_pe   NONE
+slots        1
+failed       0
+exit_status  0
+ru_wallclock 600
+ru_maxrss    7.004KB
+maxvmem      0.000B
+==============================================================
+qname        all.q
+hostname     node301
+group        bio
+owner        mem4006
+project      proj_m
+jobname      mem_test
+jobnumber    4006
+taskid       undefined
+qsub_time    Mon Jan 15 08:00:00 2024
+start_time   Mon Jan 15 08:01:00 2024
+end_time     Mon Jan 15 08:11:00 2024
+granted_pe   NONE
+slots        1
+failed       0
+exit_status  0
+ru_wallclock 600
+ru_maxrss    0
+maxvmem      0.000
+==============================================================
+qname        all.q
+hostname     node301
+group        bio
+owner        mem4007
+project      proj_m
+jobname      mem_test
+jobnumber    4007
+taskid       undefined
+qsub_time    Mon Jan 15 08:00:00 2024
+start_time   Mon Jan 15 08:01:00 2024
+end_time     Mon Jan 15 08:11:00 2024
+granted_pe   NONE
+slots        1
+failed       0
+exit_status  0
+ru_wallclock 600
+ru_maxrss    0
+maxvmem      1.500T

@@ -332,6 +332,14 @@ with an SMP PE, or computed from a fixed `allocation_rule`. For `$fill_up`,
 `nodes` is blank and `nodes_estimated` holds an estimate that assumes 24 cores per
 node.
 
+**Memory used:** `mem_used` is in MB, from `maxvmem` (peak virtual memory), or from
+`ru_maxrss` (peak resident set size) when `maxvmem` wasn't sampled. Both exporters
+read every way `qacct` prints these: `2.479G` (SGE, OGS, Univa and Altair Grid
+Engine), `2.479GB` (Son of Grid Engine), and plain numbers, which are bytes for
+`maxvmem` and KB for `ru_maxrss`. A value of `0` means it wasn't collected, so
+`mem_used` is blank. Virtual memory can be much larger than the resident memory that
+SLURM's `MaxRSS` reports, especially for GPU and Java jobs.
+
 ### HTCondor
 
 ```bash
