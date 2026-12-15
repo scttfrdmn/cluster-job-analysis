@@ -59,9 +59,9 @@ echo "Parsing LSF host data into CSV format..."
 
 # Parse LSF output into CSV
 python3 - "${TEMP_BHOSTS}" "${TEMP_LSHOSTS}" "${TEMP_BHOSTS_DETAIL}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
-import sys
 import csv
 import re
+import sys
 
 bhosts_file = sys.argv[1]
 lshosts_file = sys.argv[2]
@@ -76,7 +76,7 @@ output_file = sys.argv[4]
 hosts = {}
 
 print("Parsing bhosts output...", file=sys.stderr)
-with open(bhosts_file, 'r') as f:
+with open(bhosts_file) as f:
     lines = f.readlines()
 
 # Skip header
@@ -127,7 +127,7 @@ def parse_lshosts_memory(value):
 if lshosts_file and lshosts_file != '/dev/null':
     print("Parsing lshosts output...", file=sys.stderr)
     try:
-        with open(lshosts_file, 'r') as f:
+        with open(lshosts_file) as f:
             lines = f.readlines()
 
         # Detect column layout from header to handle LSF 9.x (7 cols) vs 10.x (9 cols).
@@ -179,7 +179,7 @@ if lshosts_file and lshosts_file != '/dev/null':
 # Parse bhosts -l output for detailed resource info
 print("Parsing bhosts -l output...", file=sys.stderr)
 try:
-    with open(bhosts_detail_file, 'r') as f:
+    with open(bhosts_detail_file) as f:
         lines = f.readlines()
 
     current_host = None
@@ -228,7 +228,7 @@ python3 - "${OUTPUT_FILE}" << 'PYTHON_EOF'
 import csv
 import sys
 
-with open(sys.argv[1], 'r') as f:
+with open(sys.argv[1]) as f:
     reader = csv.DictReader(f)
     hosts = list(reader)
 

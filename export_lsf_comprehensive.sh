@@ -104,13 +104,11 @@ echo "Parsing LSF output into standardized CSV format..."
 
 # Parse bhist output into CSV
 python3 - "${TEMP_FILE}" "${BACCT_FILE}" "${OUTPUT_FILE}" "${HAVE_BACCT}" "lsf" "${LSF_VERSION}" << 'PYTHON_EOF'
-import sys
 import csv
-import re
-from datetime import datetime
-from collections import defaultdict
-
 import os
+import re
+import sys
+from datetime import datetime
 
 temp_file = sys.argv[1]
 bacct_file = sys.argv[2] if len(sys.argv) > 2 else None
@@ -146,7 +144,7 @@ def field_coverage_summary(records, fieldnames):
 # Read bhist -l output
 print("Parsing bhist output...", file=sys.stderr)
 
-with open(temp_file, 'r') as f:
+with open(temp_file) as f:
     lines = f.readlines()
 
 # Parse records from bhist (separated by blank lines or "Job <jobid>")
@@ -282,7 +280,7 @@ for line in lines:
                             h, m, s = parts
                             seconds = int(h)*3600 + int(m)*60 + float(s)
                             current_record['walltime_used'] = str(int(seconds))
-                        except:
+                        except Exception:
                             pass
 
             elif key == 'Requested Resources':
@@ -417,9 +415,9 @@ print("\n" + "="*80, file=sys.stderr)
 print("EXPORT STATISTICS", file=sys.stderr)
 print("="*80, file=sys.stderr)
 
-unique_users = len(set(r['user'] for r in output_records if r['user']))
-unique_groups = len(set(r['group'] for r in output_records if r['group']))
-unique_queues = len(set(r['queue'] for r in output_records if r['queue']))
+unique_users = len({r['user'] for r in output_records if r['user']})
+unique_groups = len({r['group'] for r in output_records if r['group']})
+unique_queues = len({r['queue'] for r in output_records if r['queue']})
 
 print(f"\nJobs exported: {len(output_records):,}", file=sys.stderr)
 print(f"Unique users: {unique_users:,}", file=sys.stderr)

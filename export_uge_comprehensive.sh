@@ -170,12 +170,11 @@ echo "Parsing qacct output into standardized CSV format..."
 
 # Parse qacct output into CSV
 python3 - "${TEMP_FILE}" "${PE_CONFIG_FILE}" "${OUTPUT_FILE}" "uge" "${GE_VARIANT}" "${GE_VERSION}" << 'PYTHON_EOF'
-import sys
 import csv
-import re
-from datetime import datetime
-
 import os
+import re
+import sys
+from datetime import datetime
 
 temp_file = sys.argv[1]
 pe_config_file = sys.argv[2]
@@ -210,7 +209,7 @@ def field_coverage_summary(records, fieldnames):
 # Read PE configurations
 pe_configs = {}
 try:
-    with open(pe_config_file, 'r') as f:
+    with open(pe_config_file) as f:
         reader = csv.DictReader(f)
         for row in reader:
             pe_configs[row['pe_name']] = {
@@ -218,10 +217,10 @@ try:
                 'slots_per_host': row['slots_per_host']
             }
     print(f"Loaded {len(pe_configs)} PE configurations", file=sys.stderr)
-except:
+except Exception:
     print("No PE configurations available", file=sys.stderr)
 
-with open(temp_file, 'r') as f:
+with open(temp_file) as f:
     lines = f.readlines()
 
 # qacct output format:
@@ -348,14 +347,14 @@ for line in lines:
                 # CPU time used (in seconds)
                 try:
                     current_record['cpu_time_used'] = str(float(value))
-                except:
+                except Exception:
                     pass
 
             elif key in ('wallclock', 'ru_wallclock'):
                 # Walltime used (in seconds) — field is ru_wallclock in standard qacct output
                 try:
                     current_record['walltime_used'] = str(int(float(value)))
-                except:
+                except Exception:
                     pass
 
             elif key == 'ru_maxrss':
@@ -367,7 +366,7 @@ for line in lines:
                         mem_kb = float(value)
                         mem_mb = int(mem_kb / 1024)
                         current_record['mem_used'] = str(mem_mb)
-                    except:
+                    except Exception:
                         pass
 
             elif key == 'submission_time':
@@ -382,7 +381,7 @@ for line in lines:
                             break
                         except ValueError:
                             continue
-                except:
+                except Exception:
                     pass
 
             elif key == 'start_time':
@@ -394,7 +393,7 @@ for line in lines:
                             break
                         except ValueError:
                             continue
-                except:
+                except Exception:
                     pass
 
             elif key == 'end_time':
@@ -406,7 +405,7 @@ for line in lines:
                             break
                         except ValueError:
                             continue
-                except:
+                except Exception:
                     pass
 
             elif key == 'failed':
@@ -498,11 +497,11 @@ print("\n" + "="*80, file=sys.stderr)
 print("EXPORT STATISTICS", file=sys.stderr)
 print("="*80, file=sys.stderr)
 
-unique_users = len(set(r['user'] for r in output_records if r['user']))
-unique_groups = len(set(r['group'] for r in output_records if r['group']))
-unique_queues = len(set(r['queue'] for r in output_records if r['queue']))
+unique_users = len({r['user'] for r in output_records if r['user']})
+unique_groups = len({r['group'] for r in output_records if r['group']})
+unique_queues = len({r['queue'] for r in output_records if r['queue']})
 pe_jobs = len([r for r in output_records if r.get('pe_name')])
-unique_pes = len(set(r.get('pe_name', '') for r in output_records if r.get('pe_name')))
+unique_pes = len({r.get('pe_name', '') for r in output_records if r.get('pe_name')})
 
 print(f"\nJobs exported: {len(output_records):,}", file=sys.stderr)
 print(f"Unique users: {unique_users:,}", file=sys.stderr)

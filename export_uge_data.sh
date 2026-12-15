@@ -43,15 +43,15 @@ UGE_VERSION=$(qconf -help 2>&1 | grep -oE '[0-9]+\.[0-9]+[^ ]*' | head -1 || ech
 
 # Parse qacct output into CSV
 python3 - "${TEMP_FILE}" "${OUTPUT_FILE}" "uge" "${UGE_VERSION}" << 'PYTHON_EOF'
-import sys
 import csv
+import sys
 from datetime import datetime
 
 scheduler = sys.argv[3] if len(sys.argv) > 3 else 'uge'
 scheduler_version = sys.argv[4] if len(sys.argv) > 4 else 'unknown'
 
 # Read qacct output
-with open(sys.argv[1], 'r') as f:
+with open(sys.argv[1]) as f:
     lines = f.readlines()
 
 # Parse records (separated by ============)
@@ -102,7 +102,7 @@ with open(sys.argv[2], 'w', newline='') as csvfile:
                 try:
                     dt = datetime.strptime(date_str, '%a %b %d %H:%M:%S %Y')
                     return dt.strftime('%Y-%m-%d %H:%M:%S')
-                except:
+                except Exception:
                     return date_str
 
             row = {

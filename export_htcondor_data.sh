@@ -74,11 +74,10 @@ echo "Parsing HTCondor output into CSV format..."
 
 # Parse condor_history output into CSV
 python3 - "${TEMP_FILE}" "${OUTPUT_FILE}" "htcondor" "${CONDOR_VERSION}" << 'PYTHON_EOF'
-import sys
 import csv
-from datetime import datetime
-
 import os
+import sys
+from datetime import datetime
 
 scheduler = sys.argv[3] if len(sys.argv) > 3 else 'htcondor'
 scheduler_version = sys.argv[4] if len(sys.argv) > 4 else 'unknown'
@@ -110,7 +109,7 @@ def field_coverage_summary(records, fieldnames):
 # Read condor_history tab-separated output
 records = []
 
-with open(sys.argv[1], 'r') as f:
+with open(sys.argv[1]) as f:
     # First line is header
     header = f.readline().strip().split('\t')
 
@@ -138,7 +137,7 @@ with open(sys.argv[1], 'r') as f:
                     return ''
                 dt = datetime.fromtimestamp(ts)
                 return dt.strftime('%Y-%m-%d %H:%M:%S')
-            except:
+            except Exception:
                 return ''
 
         # Map HTCondor JobStatus integer to string
@@ -188,7 +187,7 @@ with open(sys.argv[1], 'r') as f:
             try:
                 cpu_seconds = float(cum_sys) + float(cum_user)
                 cpu_time_used = str(int(cpu_seconds))
-            except:
+            except Exception:
                 pass
         if not cpu_time_used:
             # Fall back to non-cumulative (equivalent when NumJobStarts == 1)
@@ -197,7 +196,7 @@ with open(sys.argv[1], 'r') as f:
             try:
                 cpu_seconds = float(sys_cpu) + float(user_cpu)
                 cpu_time_used = str(int(cpu_seconds))
-            except:
+            except Exception:
                 pass
 
         # Walltime used - prefer RemoteWallClockTime (cumulative across all restarts)
@@ -207,7 +206,7 @@ with open(sys.argv[1], 'r') as f:
         if remote_wall and remote_wall not in ('undefined', '0'):
             try:
                 walltime_used = str(int(float(remote_wall)))
-            except:
+            except Exception:
                 pass
         if not walltime_used:
             # Fall back to last-execution duration
@@ -216,7 +215,7 @@ with open(sys.argv[1], 'r') as f:
                 end_ts = int(float(rec.get('CompletionDate', '0')))
                 if start_ts > 0 and end_ts > 0:
                     walltime_used = str(end_ts - start_ts)
-            except:
+            except Exception:
                 pass
 
         # Map job status code to string

@@ -38,7 +38,7 @@ import csv
 import sys
 
 nodes = {}
-with open(sys.argv[1], 'r') as f:
+with open(sys.argv[1]) as f:
     reader = csv.DictReader(f)
     for row in reader:
         node = row['NodeName']
@@ -59,7 +59,7 @@ print()
 
 # Count by state
 states = {}
-for node, info in nodes.items():
+for info in nodes.values():
     state = info['state'].split('+')[0].split('*')[0]  # Remove flags
     states[state] = states.get(state, 0) + 1
 
@@ -71,7 +71,7 @@ print()
 # Count CPUs
 total_cpus = sum(n['cpus'] for n in nodes.values())
 cpu_counts = {}
-for node, info in nodes.items():
+for info in nodes.values():
     cpus = info['cpus']
     cpu_counts[cpus] = cpu_counts.get(cpus, 0) + 1
 
@@ -97,7 +97,7 @@ print()
 
 # Partitions
 partitions = {}
-for node, info in nodes.items():
+for info in nodes.values():
     part = info['partition']
     if part not in partitions:
         partitions[part] = {'nodes': 0, 'cpus': 0}

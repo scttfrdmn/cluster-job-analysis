@@ -54,14 +54,12 @@ fi
 
 # Parse accounting logs
 python3 - "${ACCT_DIR}" "${START_DATE}" "${END_DATE}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
-import sys
 import csv
 import os
 import re
+import sys
 from datetime import datetime
 from glob import glob
-
-import os
 
 acct_dir = sys.argv[1]
 start_date = sys.argv[2]
@@ -147,7 +145,7 @@ for acct_file in acct_files:
             try:
                 dt = datetime.fromtimestamp(int(timestamp))
                 end_time = dt.strftime('%Y-%m-%d %H:%M:%S')
-            except:
+            except Exception:
                 end_time = ''
 
             # Extract job info
@@ -177,7 +175,7 @@ for acct_file in acct_files:
                 try:
                     dt = datetime.fromtimestamp(int(attrs['ctime']))
                     record['submit_time'] = dt.strftime('%Y-%m-%d %H:%M:%S')
-                except:
+                except Exception:
                     pass
 
             # Parse start time
@@ -185,7 +183,7 @@ for acct_file in acct_files:
                 try:
                     dt = datetime.fromtimestamp(int(attrs['start']))
                     record['start_time'] = dt.strftime('%Y-%m-%d %H:%M:%S')
-                except:
+                except Exception:
                     pass
 
             if DEBUG:

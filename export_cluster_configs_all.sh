@@ -45,9 +45,9 @@ if command -v qhost &> /dev/null; then
 
     # Parse XML to CSV
     python3 << 'PYTHON_EOF'
-import xml.etree.ElementTree as ET
 import csv
 import sys
+import xml.etree.ElementTree as ET
 
 tree = ET.parse(sys.argv[1])
 root = tree.getroot()
@@ -96,13 +96,12 @@ if command -v pbsnodes &> /dev/null; then
     # Parse pbsnodes output to CSV
     python3 << 'PYTHON_EOF'
 import csv
-import re
 import sys
 
 nodes = []
 current_node = {}
 
-with open(sys.argv[1], 'r') as f:
+with open(sys.argv[1]) as f:
     for line in f:
         line = line.strip()
 
@@ -164,11 +163,10 @@ if command -v bhosts &> /dev/null; then
     python3 << 'PYTHON_EOF'
 import csv
 import sys
-import re
 
 hosts = []
 
-with open(sys.argv[1], 'r') as f:
+with open(sys.argv[1]) as f:
     # Skip header line
     header = f.readline()
 

@@ -39,13 +39,13 @@ echo "Parsing LSF output into CSV format..."
 
 # Parse bhist output into CSV
 python3 - "${TEMP_FILE}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
-import sys
 import csv
 import re
+import sys
 from datetime import datetime
 
 # Read bhist -l output
-with open(sys.argv[1], 'r') as f:
+with open(sys.argv[1]) as f:
     lines = f.readlines()
 
 # Parse records (separated by blank lines or "Job <jobid>")

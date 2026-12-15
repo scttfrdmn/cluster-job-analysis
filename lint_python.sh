@@ -41,50 +41,25 @@ SCRIPTS_FOUND=0
 PYTHON_BLOCKS=0
 LINT_ERRORS=0
 
-# Function to extract Python code from bash script
+# Extract every embedded Python heredoc from a bash script.
+# Matches both forms used in this repo:
+#   python3 << 'PYTHON_EOF'
+#   python3 - "arg1" "arg2" << 'PYTHON_EOF'
+# and ends each block at a line holding only PYTHON_EOF.
 extract_python() {
     local bash_script="$1"
     local output_dir="$2"
+    local name
+    name=$(basename "${bash_script}" .sh)
 
-    # Extract Python heredoc blocks
-    # Pattern: python3 << 'PYTHON_EOF' ... PYTHON_EOF
-
-    local in_python=0
-    local python_block=""
-    local block_num=0
-
-    while IFS= read -r line; do
-        # Start of Python block
-        if [[ "${line}" =~ python3[[:space:]]*\<\<[[:space:]]*[\'\"]*PYTHON_EOF[\'\"]*[[:space:]]*$ ]]; then
-            in_python=1
-            python_block=""
-            continue
-        fi
-
-        # End of Python block
-        if [[ "${line}" =~ ^PYTHON_EOF[[:space:]]*$ ]] && [[ "${in_python}" -eq 1 ]]; then
-            in_python=0
-            block_num=$((block_num + 1))
-
-            # Write Python block to file
-            local basename=$(basename "${bash_script}" .sh)
-            local output_file="${output_dir}/${basename}_block${block_num}.py"
-            echo "${python_block}" > "${output_file}"
-
-            echo "  ├─ Block ${block_num}: ${basename}_block${block_num}.py"
-            PYTHON_BLOCKS=$((PYTHON_BLOCKS + 1))
-
-            python_block=""
-            continue
-        fi
-
-        # Inside Python block - collect lines
-        if [[ "${in_python}" -eq 1 ]]; then
-            python_block="${python_block}${line}"$'\n'
-        fi
-    done < "${bash_script}"
-
-    return "${block_num}"
+    awk -v dir="${output_dir}" -v name="${name}" '
+        /python3( +-[^<]*)? *<< *["\047]?PYTHON_EOF["\047]? *$/ {
+            n++; out = sprintf("%s/%s_block%d.py", dir, name, n); inblock = 1; next
+        }
+        inblock && /^PYTHON_EOF *$/ { inblock = 0; close(out); next }
+        inblock { print > out }
+        END { if (inblock) { exit 2 } }
+    ' "${bash_script}"
 }
 
 # Process all export scripts
@@ -96,7 +71,16 @@ for script in export_*.sh anonymize_cluster_data.sh; do
     echo "Processing: ${script}"
     SCRIPTS_FOUND=$((SCRIPTS_FOUND + 1))
 
-    extract_python "${script}" "${TEMP_DIR}"
+    # shellcheck disable=SC2310  # the failure is handled right here
+    if ! extract_python "${script}" "${TEMP_DIR}"; then
+        echo "ERROR: unterminated PYTHON_EOF block in ${script}" >&2
+        exit 1
+    fi
+    for block in "${TEMP_DIR}/$(basename "${script}" .sh)"_block*.py; do
+        [[ -e "${block}" ]] || continue
+        echo "  ├─ $(basename "${block}")"
+        PYTHON_BLOCKS=$((PYTHON_BLOCKS + 1))
+    done
     echo ""
 done
 
