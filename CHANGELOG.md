@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Anonymizer**: the default SLURM partition, which `sinfo` writes with a
+  trailing `*` in cluster config files (`compute*`), gets the same ID as in
+  job files (`compute`). The `*` is kept: `partition_0001*` (#35).
 - **Date checks (all schedulers)**: months and days `08` and `09` no longer
   print `value too great for base`. The export itself was not affected.
 - **Anonymizer**: the SLURM `runaway` column (yes, no or blank) is on the

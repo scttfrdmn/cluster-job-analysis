@@ -290,6 +290,16 @@ def rewrite_hosts(value, lookup):
     return out
 
 
+def rewrite_list_item(category, name, lookup):
+    """Rewrite one name from a partition, queue, QoS or reservation cell."""
+    # sinfo marks the default partition with a trailing '*' (compute*), while
+    # sacct writes it without (compute). Map the name without the mark, so it
+    # gets the same ID in cluster config and job files, and keep the mark.
+    if category == 'partition' and len(name) > 1 and name.endswith('*'):
+        return lookup(name[:-1]) + '*'
+    return lookup(name)
+
+
 def rewrite(category, value, lookup):
     """Rewrite one cell, calling lookup(name) for every name in it."""
     if not value:
@@ -297,7 +307,8 @@ def rewrite(category, value, lookup):
     if category == 'node':
         return rewrite_hosts(value, lookup)
     if category in LIST_CATEGORIES:
-        return ','.join(lookup(part.strip()) for part in value.split(',') if part.strip())
+        return ','.join(rewrite_list_item(category, part.strip(), lookup)
+                        for part in value.split(',') if part.strip())
     return lookup(value)
 
 
