@@ -14,11 +14,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file, so they match across files and periods. With the option, all new
   IDs (projects, accounts, groups, users and so on) are numbered in random
   order, so they don't follow the order of the real project numbers. Accounts
-  that don't match get a blank project. Real account
-  names, project numbers and the pattern aren't printed or logged. Without the
-  option the output is unchanged, and v1.3.0 mapping files still load (#36).
+  that don't match get a blank project. Real account names, project numbers
+  and the pattern aren't printed or logged. Without the option the output is
+  unchanged, and v1.3.0 mapping files still load (#36).
 
 ### Fixed
+- **UGE**: `mem_used` is in MB in both UGE exporters. `export_uge_comprehensive.sh`
+  read a `maxvmem` without a suffix as MB, though `qacct` prints a plain number
+  in bytes, so it could be off by a factor of a million. `export_uge_data.sh`
+  wrote the raw `qacct` text, such as `52.000G`. Both now use one conversion that
+  reads the SGE/UGE (`G`) and Son of Grid Engine (`GB`) forms, and Son of Grid
+  Engine's `ru_maxrss`, which it prints with byte suffixes although the value is
+  in KB. A `0` means not collected and is now blank (#31).
 - **Anonymizer**: the default SLURM partition, which `sinfo` writes with a
   trailing `*` in cluster config files (`compute*`), gets the same ID as in
   job files (`compute`). The `*` is kept: `partition_0001*` (#35).
