@@ -142,6 +142,88 @@ MOCK
     [ -f "${csv_file}.sha256" ]
 }
 
+# --- Runaway check (#26) and empty ranges (#21) ---------------------------
+
+# mock_slurm_tools <squeue: ok|fail> <PrivateData> <SlurmUser>
+mock_slurm_tools() {
+    local mock_dir="$TEST_DIR/mock_bin"
+    mkdir -p "$mock_dir"
+    if [[ "$1" == ok ]]; then
+        printf '#!/bin/bash\ncat "%s"\n' "$FIXTURES/slurm/squeue_snapshot.txt" > "$mock_dir/squeue"
+    else
+        printf '#!/bin/bash\necho "slurm_load_jobs error: Unable to contact slurm controller" >&2\nexit 1\n' > "$mock_dir/squeue"
+    fi
+    printf '#!/bin/bash\necho "PrivateData             = %s"\necho "SlurmUser               = %s(64030)"\n' "$2" "$3" > "$mock_dir/scontrol"
+    chmod +x "$mock_dir/squeue" "$mock_dir/scontrol"
+}
+
+run_slurm_export() {
+    run env PATH="$TEST_DIR/mock_bin:$PATH" bash "$REPO_ROOT/export_with_users.sh" 2024-01-15 2024-01-15
+    csv_file=$(ls slurm_jobs_with_users_*.csv 2>/dev/null | head -1)
+}
+
+runaway_of() {
+    python3 - "$csv_file" "$1" << 'PYEOF'
+import csv, sys
+for r in csv.DictReader(open(sys.argv[1])):
+    if r['job_id'] == sys.argv[2]:
+        print(r['runaway'])
+PYEOF
+}
+
+@test "SLURM export_with_users: runaway column filled from a squeue snapshot" {
+    mock_sacct
+    mock_slurm_tools ok none slurm
+    run_slurm_export
+    [ "$status" -eq 0 ]
+    [ "$(runaway_of 2005)" = yes ]
+    [ "$(runaway_of 2002)" = no ]
+    [ "$(runaway_of 1001)" = no ]
+    [[ "$output" == *"Runaway check:"*"flagged as runaway"* ]]
+}
+
+@test "SLURM export_with_users: runaway column blank when squeue fails" {
+    mock_sacct
+    mock_slurm_tools fail none slurm
+    run_slurm_export
+    [ "$status" -eq 0 ]
+    [ -z "$(runaway_of 2005)" ]
+    [[ "$output" == *"Runaway check: not run (squeue failed or is not available)"* ]]
+}
+
+@test "SLURM export_with_users: runaway column blank when PrivateData hides jobs" {
+    [[ "$(id -u)" != "0" ]] || skip "running as root, PrivateData doesn't apply"
+    mock_sacct
+    mock_slurm_tools ok "accounts,jobs,usage" slurm
+    run_slurm_export
+    [ "$status" -eq 0 ]
+    [ -z "$(runaway_of 2005)" ]
+    [[ "$output" == *"PrivateData=jobs hides other users' jobs"* ]]
+}
+
+@test "SLURM export_with_users: PrivateData=jobs is fine when running as SlurmUser" {
+    mock_sacct
+    mock_slurm_tools ok "jobs" "$(id -un)"
+    run_slurm_export
+    [ "$status" -eq 0 ]
+    [ "$(runaway_of 2005)" = yes ]
+}
+
+@test "SLURM export_with_users: exporter never calls sacctmgr" {
+    ! grep -vE '^[[:space:]]*#' "$REPO_ROOT/export_with_users.sh" | grep -q sacctmgr
+}
+
+@test "SLURM export_with_users: empty date range exits 0 with a header-only CSV" {
+    mkdir -p "$TEST_DIR/mock_bin"
+    printf '#!/bin/bash\ncat "%s"\n' "$FIXTURES/slurm/sacct_empty.txt" > "$TEST_DIR/mock_bin/sacct"
+    chmod +x "$TEST_DIR/mock_bin/sacct"
+    run_slurm_export
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"No jobs found in the date range"* ]]
+    [[ "$output" == *"Total jobs: 0"* ]]
+    [ "$(wc -l < "$csv_file" | tr -d ' ')" -eq 1 ]
+}
+
 # ---------------------------------------------------------------------------
 # LSF: export_lsf_comprehensive.sh
 # ---------------------------------------------------------------------------

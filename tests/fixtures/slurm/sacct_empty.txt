@@ -1,0 +1,1 @@
+User|Group|Account|JobID|JobIDRaw|JobName|ReqCPUS|ReqMem|NNodes|NodeList|Submit|Eligible|Start|End|ExitCode|State|Reason|MaxRSS|TRESUsageInTot|TotalCPU|Elapsed|TimelimitRaw|AllocCPUS|Partition|QOS|Priority|Reservation|AllocTRES|ReqTRES

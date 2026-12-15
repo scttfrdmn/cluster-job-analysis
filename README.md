@@ -155,7 +155,66 @@ All scripts: `./export_script [START_DATE] [END_DATE]`
 ./export_with_users.sh $(date -d '90 days ago' '+%Y-%m-%d') $(date '+%Y-%m-%d')
 ```
 
-**Output:** `slurm_jobs_with_users_YYYYMMDD.csv` (25 columns), `slurm_cluster_config.csv`
+**Output:** `slurm_jobs_with_users_YYYYMMDD.csv` (33 columns), `slurm_cluster_config.csv`
+
+**SLURM-only columns** (at the end of the row, after the standard columns):
+
+| Column | From `sacct` | Meaning |
+|---|---|---|
+| `eligible_time` | `Eligible` | When the job could first start. Blank if never eligible (for example still held) |
+| `walltime_req` | `TimelimitRaw` | Requested time limit in seconds. Blank for `UNLIMITED` or a partition default |
+| `gpu_req` | `ReqTRES` | GPUs requested. Set for jobs that never started, unlike `gpu_count` |
+| `wait_reason` | `Reason` | Why the job was pending (`Priority`, `Resources`, `JobHeldUser`, ...). Blank for `None` |
+| `mem_used_total` | `TRESUsageInTot` | Largest per-step memory total across all tasks (MB) |
+| `runaway` | `sacct` vs `squeue` | `yes`, `no` or blank; see [Runaway jobs](#runaway-jobs) |
+
+**Memory and CPU time:**
+
+- `sacct` records memory use on the job's steps (`.batch`, `.extern`, `.0`, ...), not
+  on the job row. The exporter reads the steps and still writes one row per job.
+- `mem_used` is the largest `MaxRSS` of any step: the peak of the **single largest
+  task**. For multi-task or multi-node steps it understates total use.
+- `mem_used_total` is the largest `TRESUsageInTot` memory of any step: the sum of
+  each task's peak. Tasks don't necessarily peak at the same time, so this can
+  overstate the true simultaneous peak.
+- Both are blank when no step recorded memory (sites without a `jobacct_gather`
+  plugin).
+- `cpu_time_used` accepts every `TotalCPU` form (`MM:SS.mmm`, `HH:MM:SS`,
+  `D-HH:MM:SS`). Values that can't be parsed are left blank and counted in a warning.
+- When a step is killed (time limit or `scancel`), `TotalCPU` can miss its child
+  processes ([sacct docs](https://slurm.schedmd.com/sacct.html)). A low value on such
+  a job is not proof that its cores sat idle.
+
+**Queue wait:** `start_time - eligible_time` excludes time spent held or waiting on a
+dependency or begin time. It still includes waits caused by limits that `Eligible`
+doesn't track, such as array throttles (`%N`) and per-user or per-account limits.
+Check `wait_reason` for those.
+
+#### Runaway jobs
+
+The accounting database sometimes keeps a job `RUNNING` long after it ended, because
+it never received the end time. Its `Elapsed` keeps growing, and an analysis would
+count cores, memory and GPUs that nobody held. The `runaway` column flags these:
+
+| Value | Meaning |
+|---|---|
+| `yes` | Accounting says running, but the controller doesn't know the job |
+| `no` | Checked, and not a runaway |
+| blank | Not checked, or the check couldn't be trusted |
+
+Before running `sacct`, the exporter takes a read-only `squeue` snapshot. It matches
+`RUNNING` jobs on raw job ID and submit time, since job IDs can be reused. Only jobs
+that started more than 5 minutes before the snapshot are judged. The column is left
+blank, and the export says why, when `squeue` fails or when `PrivateData` hides
+other users' jobs (unless the exporter runs as root or `SlurmUser`).
+
+Flagged rows are not changed or dropped. `status`, `end_time` and `walltime_used`
+stay as Slurm recorded them. Deciding what to do with them is up to the analysis.
+The export prints the number of runaway jobs and their core-hours.
+
+To repair the accounting records, an administrator can run
+`sacctmgr show runawayjobs`. The exporter never calls it: the command offers to fix
+the records it lists, and it needs `AdminLevel` Operator or higher.
 
 **GPU and Advanced Resource Tracking:**
 
