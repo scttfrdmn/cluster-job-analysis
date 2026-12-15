@@ -86,6 +86,36 @@ PYEOF
     [ "${lines[0]}" = "${smith_id},${general_id}" ]
 }
 
+@test "anonymize: default partition (sinfo 'compute*') gets the same ID as in job files" {
+    # Cluster config from sinfo -N -o "%N,%c,%m,%G,%P,%T,%C": the default
+    # partition carries a trailing '*'. The job file from sacct doesn't.
+    printf 'NodeName,CPUs,Memory,Gres,Partition,State,CPUAllocation\n' > config.csv
+    printf 'node001,48,192000,(null),compute*,idle,0/48/0/48\n' >> config.csv
+    printf 'node002,48,192000,gpu:a100:4,gpu,mixed,8/40/0/48\n' >> config.csv
+    printf 'user,job_id,partition\nalice,1,compute\nbob,2,gpu\n' > jobs.csv
+    anon config.csv config_anon.csv map.txt >/dev/null
+    anon jobs.csv jobs_anon.csv map.txt >/dev/null
+    run csv_column config_anon.csv Partition
+    config_default="${lines[0]}"
+    config_gpu="${lines[1]}"
+    run csv_column jobs_anon.csv partition
+    [[ "${lines[0]}" =~ ^partition_[0-9]+$ ]]
+    [ "${config_default}" = "${lines[0]}*" ]
+    [ "${config_gpu}" = "${lines[1]}" ]
+    run grep -qF compute config_anon.csv
+    [ "$status" -ne 0 ]
+    # One ID for the default partition, not two.
+    python3 -c 'import json,sys; m=json.load(open(sys.argv[1]))["maps"]["partition"]; assert sorted(m) == ["compute", "gpu"], m' map.txt
+}
+
+@test "anonymize: default partition mark is kept inside a partition list" {
+    printf 'user,job_id,partition\nalice,1,"compute*,gpu"\nbob,2,compute\n' > jobs.csv
+    anon jobs.csv out.csv map.txt >/dev/null
+    run csv_column out.csv partition
+    [[ "${lines[1]}" =~ ^partition_[0-9]+$ ]]
+    [[ "${lines[0]}" =~ ^${lines[1]}\*,partition_[0-9]+$ ]]
+}
+
 @test "anonymize: job_name is blank by default" {
     anon "$ANON_FIXTURES/jobs_identifying.txt" out.csv map.txt >/dev/null
     [ "$(csv_column out.csv job_name | wc -l | tr -d ' ')" -eq 5 ]
