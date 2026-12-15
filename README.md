@@ -285,39 +285,65 @@ Automatically detects your scheduler and runs the appropriate export.
 
 ## Anonymization
 
-Replace usernames, groups, and hostnames with anonymous IDs for secure sharing.
+Replaces identifying values with stable anonymous IDs so the data can be shared.
 
 ### Usage
 
 ```bash
-./anonymize_cluster_data.sh input.csv output.csv mapping.txt
-chmod 600 mapping.txt  # Secure the mapping file
+./anonymize_cluster_data.sh [--job-names drop|hash|keep] [--yes] input.csv output.csv mapping.txt
 ```
+
+The mapping file is written with permissions 600. If it already exists, its IDs
+are reused and new names are added to it.
+
+### What is anonymized
+
+Columns are matched by header name (case-insensitive):
+
+| Columns | Output |
+|---|---|
+| `user`, `uid`, `username` | `user_0001`, `user_0002`, ... |
+| `group`, `gid`, `groupname` | `group_0001`, ... |
+| `account` | `account_0001`, ... |
+| `partition`, `queue`, `qos`, `reservation` | `partition_0001`, `queue_0001`, `qos_0001`, `reservation_0001`; comma-separated lists are mapped element by element |
+| `pe_name` (UGE parallel environment) | `pe_0001`, ... |
+| `hostname`, `nodename`, `nodelist`, `host`, `node`, `exec_host` | `node_0001`, ...; host lists such as `node[001-004,007]` are expanded and each host is mapped. PBS `/0*4` suffixes and `+` separators are kept. `None assigned` is kept |
+| `job_name`, `jobname` | blank by default. `--job-names hash` writes a keyed per-user hash (`job_<hex>`), so repeated runs of one job can still be linked. `--job-names keep` passes names through unchanged |
+
+Columns that hold only times, counts, states or hardware descriptions (for
+example `job_id`, `cpus_req`, `submit_time`, `status`, `gpu_types`) pass through.
+**Any other column also passes through unchanged and is reported as unreviewed.**
+The script prints how it handled every column, and says the output can be shared
+only when no column was passed through unreviewed.
 
 ### Example
 
 **Before:**
 ```csv
-user,group,nodelist,cpus
-alice,research,node-gpu-01.hpc.edu,16
-bob,physics,compute-a001.org,32
+user,group,account,partition,nodelist,cpus_req
+alice,alice,pi_smith_chem,smith_gpu,"node[001-002]",16
+bob,bob,pi_jones,general,node001,32
 ```
 
 **After:**
 ```csv
-user,group,nodelist,cpus
-user_0001,group_A,node_0001,16
-user_0002,group_B,node_0002,32
+user,group,account,partition,nodelist,cpus_req
+user_0001,group_0001,account_0002,partition_0002,"node_0001,node_0002",16
+user_0002,group_0002,account_0001,partition_0001,node_0001,32
 ```
 
-### Features
+### Stable IDs across files
 
-- **Deterministic:** Same user → same ID across files
-- **Three-way:** Users, groups, and hostnames
-- **Secure:** Original identities not recoverable without mapping file
-- **Preserves structure:** Behavioral patterns remain valid
+New names get the next free number, in sorted order, so IDs never depend on row
+order. To join anonymized files (jobs and cluster config, or several export
+periods), **pass the same mapping file to every run**. Its IDs are reused, so the
+same user, account or host gets the same ID in every file.
 
-**⚠️ Keep `mapping.txt` private!** Without it, anonymization is permanent.
+The mapping file is JSON. Mapping files from version 1.2 and earlier are plain
+text and can't be reused: the script refuses them rather than overwrite them.
+
+**⚠️ Keep the mapping file private!** It reverses the anonymization, and it
+holds the key used by `--job-names hash`.
 
 ### Complete Workflow
 
@@ -326,17 +352,20 @@ user_0002,group_B,node_0002,32
 ./export_with_users.sh 2024-01-01 2024-12-31
 ./export_slurm_cluster_config.sh
 
-# 2. Anonymize both files
+# 2. Anonymize both files with one mapping file, so their IDs match
 ./anonymize_cluster_data.sh slurm_jobs_with_users_20260212.csv jobs_anon.csv mapping.txt
 ./anonymize_cluster_data.sh slurm_cluster_config.csv config_anon.csv mapping.txt
 
 # 3. Share anonymized files (NOT the mapping!)
 scp jobs_anon.csv config_anon.csv remote:~/data/
 
-# 4. Secure or encrypt the mapping
-chmod 600 mapping.txt
+# 4. Encrypt the mapping when not in use
 gpg --encrypt --recipient you@example.com mapping.txt
 ```
+
+If the data check finds unexpected characters in a user, group or host column,
+the script asks before continuing. In non-interactive runs it stops instead;
+pass `--yes` to continue anyway.
 
 ---
 
