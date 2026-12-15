@@ -1,0 +1,6 @@
+scheduler,scheduler_version,user,group,account,job_id,job_name,partition,qos,reservation,nodelist,cpus_req,submit_time
+slurm,23.02.6,alice,alice,pi_smith_chem,1001,smith_lab_run,"smith_gpu,general",smith_qos,smith_resv,"node[001-002],gpu07",4,2024-01-15T08:00:00
+slurm,23.02.6,bob,bob,pi_jones_bio,1002,jones_assay,general,normal,,node001,2,2024-01-15T09:00:00
+slurm,23.02.6,alice,alice,pi_smith_chem,1003,smith_lab_run,smith_gpu,smith_qos,,node002,1,2024-01-15T10:00:00
+slurm,23.02.6,carol,carol,pi_smith_chem,1004,smith_lab_run,smith_gpu,smith_qos,smith_resv,gpu07,8,2024-01-15T11:00:00
+slurm,23.02.6,dave,dave,pi_jones_bio,1005,jones_assay,general,normal,,None assigned,1,2024-01-15T12:00:00

@@ -40,6 +40,22 @@ Tests failed: 0
 ✓ ALL TESTS PASSED
 ```
 
+### Unit and integration tests (bats)
+
+The `tests/` directory holds the [bats](https://github.com/bats-core/bats-core) suite, which `run_checks.sh` and CI run:
+
+```bash
+bats tests/
+```
+
+| File | Covers |
+|---|---|
+| `tests/test_parsers.bats` | Each exporter's parser, run on fixture output in `tests/fixtures/` |
+| `tests/test_integration.bats` | Each export script end to end, with mocked scheduler commands |
+| `tests/test_anonymize.bats` | Anonymizer: which columns are anonymized, ID stability across files and row orders, host list expansion, job name modes, mapping file format and permissions |
+| `tests/test_debug_modes.bats` | `VERBOSE=1`, `DEBUG=1` and the field coverage summary |
+| `tests/test_validation.bats` | `validation.sh` date, path and injection checks |
+
 ## Running Python Linting
 
 Lint all embedded Python code:
@@ -277,7 +293,7 @@ EOF
 
 # Verify output
 cat test_output.csv
-# Should show: user_0001, user_0002, node_0001, etc.
+# Should show: user_0001, group_0001, account_0001, node_0001, etc.
 ```
 
 ### Test Export Scripts

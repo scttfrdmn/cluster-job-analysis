@@ -7,7 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Planned
+### Changed (breaking for CSV readers)
+- **Anonymizer**: group IDs are now zero-padded numbers (`group_0001`)
+  instead of letters (`group_A`), which ran into punctuation after 702
+  groups (#22).
+- **Anonymizer**: `job_name` is blanked by default. Use `--job-names hash`
+  for a keyed per-user hash, or `--job-names keep` to pass names through
+  (#18).
+- **Anonymizer**: the mapping file is now JSON and is reused when it
+  already exists, so the same name gets the same ID across files and export
+  periods. Mapping files from 1.2 and earlier are refused rather than
+  overwritten (#22).
+- **Anonymizer**: IDs are assigned in sorted name order, not order of
+  appearance, so they no longer depend on row order (#22).
+
+### Fixed
+- **Anonymizer**: `account`, `partition`, `queue`, `qos`, `reservation` and
+  `pe_name` were passed through in the clear. They are now mapped to IDs.
+  `account` is no longer skipped when a `user` column exists (#18).
+- **Anonymizer**: multi-node lists such as `node[001-002]` became one
+  unrelated ID. Host lists are now expanded and each host mapped, so a host
+  gets the same ID alone or in a list. PBS `exec_host` suffixes are kept
+  (#22).
+- **Anonymizer**: printed every real name and its ID to the terminal.
+- **Anonymizer**: read columns with `cut -d','`, which split quoted cells
+  containing commas. All CSV handling now uses Python's `csv` module.
+- **Anonymizer**: printed "can now be safely shared" regardless of what it
+  left in the clear. It now reports how every column was handled, and says
+  the output can be shared only when no column passed through unreviewed
+  (#18).
+
+### Added
+- **Anonymizer**: `--yes` to continue past data-check warnings in
+  non-interactive runs, which previously stopped them.
+- `tests/test_anonymize.bats`: 26 tests covering #18 and #22.
 
 ## [1.2.6] - 2026-05-29
 

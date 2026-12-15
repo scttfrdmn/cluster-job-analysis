@@ -69,7 +69,7 @@ Job data and mapping files contain sensitive information:
 ```bash
 # Always set restrictive permissions on exports
 chmod 600 *.csv
-chmod 600 *mapping*.txt
+chmod 600 *mapping*
 
 # Store mapping files securely
 sudo mv mapping.txt /root/secure/
@@ -185,10 +185,19 @@ Temporary files are created with secure permissions (0600) using `mktemp`. This 
 
 **Security Level**: Excellent ✓
 
-- Secure mapping file permissions (chmod 600)
-- Deterministic anonymization (no randomness leaks)
-- CSV injection protection via csv module
-- Proper input file validation
+- Anonymizes these columns (matched by header name, case-insensitive):
+  - `user`, `uid`, `username` → `user_NNNN`
+  - `group`, `gid`, `groupname` → `group_NNNN`
+  - `account` → `account_NNNN`
+  - `partition`, `queue`, `qos`, `reservation` → `partition_NNNN`, `queue_NNNN`, `qos_NNNN`, `reservation_NNNN` (each element of a comma-separated list)
+  - `pe_name` → `pe_NNNN`
+  - `hostname`, `nodename`, `nodelist`, `host`, `node`, `exec_host` → `node_NNNN` (host lists expanded, each host mapped)
+- Blanks `job_name` / `jobname` by default. `--job-names hash` writes an HMAC-SHA256 of user and job name, keyed by a secret stored in the mapping file. `--job-names keep` passes job names through
+- Passes through known non-identifying columns (times, counts, states, hardware). Every other column is reported as unreviewed, and the "can be shared" message is withheld while any column passes through unreviewed
+- Never prints real names to the terminal
+- IDs are sequential, not hashes of the name, so they can't be reversed by guessing names. The mapping file is JSON, written atomically with permissions 600, and reused on later runs so IDs stay consistent across files
+- Parses CSV with the `csv` module (quoted cells, embedded commas)
+- Validates file paths (no directory traversal) and logs the run to the security log
 
 ### Testing (test_exports.sh, lint_python.sh)
 

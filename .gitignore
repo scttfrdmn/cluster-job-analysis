@@ -35,6 +35,7 @@ data/
 # Mapping files (contain sensitive user mappings)
 *mapping*.txt
 *_mapping_*.txt
+*mapping*.json
 
 # Temporary files
 *.tmp

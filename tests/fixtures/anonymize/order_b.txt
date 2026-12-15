@@ -1,0 +1,5 @@
+user,group,account,job_id,nodelist
+erin,phys,pi_lee,14,node004
+carol,chem,pi_smith,13,node003
+bob,bio,pi_jones,12,node002
+alice,chem,pi_smith,11,node001
