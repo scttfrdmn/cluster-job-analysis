@@ -123,7 +123,9 @@ with open(sys.argv[1], 'r') as f:
         if len(values) != len(header):
             continue
 
-        rec = dict(zip(header, values))
+        # condor_history prints 'undefined' for attributes a job doesn't
+        # have. Treat it as not reported, so it never lands in a column (#25).
+        rec = {k: ('' if v == 'undefined' else v) for k, v in zip(header, values)}
 
         # Convert HTCondor epoch timestamps to ISO format
         # CompletionDate == 0 means the job hasn't completed; treat as empty.
@@ -238,10 +240,10 @@ with open(sys.argv[1], 'r') as f:
             'job_id': f"{rec.get('ClusterId', '')}.{rec.get('ProcId', '')}",
             'job_name': '',  # HTCondor doesn't have job name in history by default
             'queue': '',  # HTCondor doesn't use queues in same way
-            'cpus_req': rec.get('RequestCpus', '1'),
+            'cpus_req': rec.get('RequestCpus', ''),
             'mem_req': rec.get('RequestMemory', ''),  # In MB
             'gpu_req': gpu_req,
-            'nodes': '1',  # HTCondor jobs typically run on single node
+            'nodes': '',  # not recorded in condor_history; blank, not assumed (#25)
             'nodelist': nodelist,
             'submit_time': convert_time(rec.get('QDate', '')),
             'start_time': convert_time(rec.get('JobStartDate', '')),

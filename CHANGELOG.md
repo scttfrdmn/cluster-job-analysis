@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed (breaking for CSV readers)
+- **All exporters**: values the scheduler didn't report are now blank.
+  Previously several exporters wrote `1` (CPUs, nodes) or `unknown`
+  (group), which can't be told apart from real values. Readers that expect
+  a number in every cell need to handle blanks (#25).
+- **SLURM**: `mem_req` no longer keeps the `c` suffix (`2Gc` is now `2G`).
+  The new `mem_req_basis` column says whether it is `per_node`, `per_cpu`
+  or the `job` total (#25).
+- **UGE**: `nodes` is blank when the PE layout can't be known. The estimate
+  that assumed 24 cores per node moved to a new `nodes_estimated` column
+  (#25).
+- **UGE (`export_uge_data.sh`)**: `maxvmem` / `ru_maxrss` are memory used,
+  not requested. They moved from `mem_req` to a new `mem_used` column, and
+  `mem_req` is blank (#25).
+- **HTCondor**: the string `undefined` that `condor_history` prints for a
+  missing attribute is now written as a blank.
 - **Anonymizer**: group IDs are now zero-padded numbers (`group_0001`)
   instead of letters (`group_A`), which ran into punctuation after 702
   groups (#22).
@@ -34,6 +49,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **SLURM**: the field coverage summary looked only at the last job, and an
   empty date range crashed the export. Coverage now counts every row, and an
   empty range writes a header-only CSV and exits 0 (#21).
+- **PBS**: `export_pbs_comprehensive.sh` set `nodes` to `1` before reading
+  `exec_host`, so the node count from the hosts a job ran on was never
+  used. `export_pbs_data.sh` read a Torque node spec such as `2:ppn=8` as
+  a CPU count (#25).
 - **SLURM**: sacct fields are read by header name rather than position, and a
   `|` inside a job name no longer shifts every later field.
 - **SLURM**: step rows whose job row is missing, and rows with too few
@@ -70,6 +89,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rows, all `TotalCPU` forms, pending, held, cancelled, array, hetjob and
   runaway jobs, plus an empty export. Adds 35 parser tests and 6 integration
   tests.
+- Missing-value fixtures for every scheduler, with 16 tests checking that
+  nothing is filled in (#25).
 
 ## [1.2.6] - 2026-05-29
 

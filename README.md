@@ -94,6 +94,21 @@ All scripts produce standardized CSV with these columns:
 | `gpu_types` | GPU models with counts (e.g., "v100:2,a100:1") |
 | `node_type` | Node category (gpu/highmem/largemem/compute) |
 
+**Blank means not reported.** Every value comes from the scheduler. When the
+scheduler reports nothing for a field, the cell is left blank: no exporter fills
+in `1`, `unknown` or any other default. Readers that expect a number in every
+cell need to handle blanks.
+
+A few columns are derived rather than reported, and say so in their name or
+documentation:
+
+| Column | Exporter | Meaning |
+|---|---|---|
+| `node_type` | SLURM | Classification from GPUs, partition and QoS names |
+| `mem_req_basis` | SLURM | What `mem_req` counts: `per_node`, `per_cpu`, `job` (Slurm 21.08 and later report the job total), or blank when the version and suffix don't say |
+| `nodes_estimated` | UGE | Node count estimated from slots, assuming 24 cores per node, for parallel jobs whose layout `qacct` can't show. `nodes` is then blank |
+| `runaway` | SLURM | See [Runaway jobs](#runaway-jobs) |
+
 **Key Features:**
 - **All outcomes captured:** Success, failure, timeout, cancellation, OOM
 - **Resource efficiency:** Compare requested vs. used resources
@@ -155,7 +170,7 @@ All scripts: `./export_script [START_DATE] [END_DATE]`
 ./export_with_users.sh $(date -d '90 days ago' '+%Y-%m-%d') $(date '+%Y-%m-%d')
 ```
 
-**Output:** `slurm_jobs_with_users_YYYYMMDD.csv` (33 columns), `slurm_cluster_config.csv`
+**Output:** `slurm_jobs_with_users_YYYYMMDD.csv` (34 columns), `slurm_cluster_config.csv`
 
 **SLURM-only columns** (at the end of the row, after the standard columns):
 
@@ -167,6 +182,7 @@ All scripts: `./export_script [START_DATE] [END_DATE]`
 | `wait_reason` | `Reason` | Why the job was pending (`Priority`, `Resources`, `JobHeldUser`, ...). Blank for `None` |
 | `mem_used_total` | `TRESUsageInTot` | Largest per-step memory total across all tasks (MB) |
 | `runaway` | `sacct` vs `squeue` | `yes`, `no` or blank; see [Runaway jobs](#runaway-jobs) |
+| `mem_req_basis` | `ReqMem` suffix and Slurm version | `per_node`, `per_cpu`, `job` or blank. `mem_req` is the value without its suffix |
 
 **Memory and CPU time:**
 
@@ -300,7 +316,7 @@ VERBOSE=1 sudo ./export_pbs_comprehensive.sh 20240101 20241231
 qacct -b 01/01/2020 -e 01/02/2020
 ```
 
-**Output:** `uge_jobs_with_users_YYYYMMDD.csv` (21 columns), `uge_cluster_config.csv`
+**Output:** `uge_jobs_with_users_YYYYMMDD.csv` (22 columns), `uge_cluster_config.csv`
 
 **Enhanced Scheduling Tracking:**
 - Now includes `priority` (job priority value from qacct)
@@ -308,7 +324,13 @@ qacct -b 01/01/2020 -e 01/02/2020
 - Priority-based fair share analysis
 - Accurate CPU allocation tracking
 
-**Note:** UGE captures parallel environment (PE) jobs with `pe_name` and `slots` columns, making it the most feature-complete export (21 columns).
+**Note:** UGE captures parallel environment (PE) jobs with `pe_name` and `slots` columns.
+
+**Node counts:** `nodes` is set only when it is known: `1` for jobs without a PE or
+with an SMP PE, or computed from a fixed `allocation_rule`. For `$fill_up`,
+`$round_robin` or an unknown PE, `qacct` doesn't show how the slots were placed, so
+`nodes` is blank and `nodes_estimated` holds an estimate that assumes 24 cores per
+node.
 
 ### HTCondor
 

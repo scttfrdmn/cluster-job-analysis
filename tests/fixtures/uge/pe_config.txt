@@ -1,0 +1,4 @@
+pe_name,allocation_rule,slots_per_host
+smp,$pe_slots,SMP
+mpi,$fill_up,fill_up
+fixed16,16,16

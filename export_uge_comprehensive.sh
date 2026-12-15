@@ -315,6 +315,8 @@ for line in lines:
                 if value != 'NONE' and value != 'undefined':
                     current_record['pe_name'] = value
                     current_record['is_parallel'] = True
+                else:
+                    current_record['no_pe'] = True
 
             elif key == 'pe_taskid':
                 # Parallel environment task ID
@@ -418,49 +420,42 @@ for line in lines:
 if current_record and 'job_number' in current_record:
     records.append(current_record)
 
-# Post-process records to calculate node counts for PE jobs
+# Post-process records to work out node counts for PE jobs.
+# 'nodes' is set only when it is known. When the layout can't be known, the
+# old heuristic (24 cores per node) goes in 'nodes_estimated' instead (#25).
+ASSUMED_CORES_PER_NODE = 24
+
+
+def estimate_nodes(slots):
+    return str(max(1, (slots + ASSUMED_CORES_PER_NODE - 1) // ASSUMED_CORES_PER_NODE))
+
+
 for rec in records:
-    # Calculate nodes based on PE configuration and slots
-    if 'nodes' not in rec or not rec['nodes']:
-        if rec.get('is_parallel'):
-            # Parallel environment job - use PE config if available
-            slots = int(rec.get('slots', 1))
-            pe_name = rec.get('pe_name', '')
-
-            if pe_name in pe_configs:
-                # Use PE configuration
-                pe_config = pe_configs[pe_name]
-                slots_per_host = pe_config['slots_per_host']
-
-                if slots_per_host == 'SMP':
-                    # All slots on one host
-                    rec['nodes'] = '1'
-                elif slots_per_host.isdigit():
-                    # Fixed slots per host
-                    nodes = max(1, (slots + int(slots_per_host) - 1) // int(slots_per_host))
-                    rec['nodes'] = str(nodes)
-                elif slots_per_host in ['fill_up', 'round_robin']:
-                    # Can't determine node count without runtime info
-                    # Use heuristic: if slots > 48, likely multi-node
-                    if slots >= 48:
-                        rec['nodes'] = str(max(1, (slots + 23) // 24))
-                    else:
-                        rec['nodes'] = '1'
-                else:
-                    # Unknown allocation rule
-                    rec['nodes'] = '1'
-            else:
-                # No PE config available - use heuristic
-                if slots >= 48:
-                    # Estimate nodes (assuming 24 cores/node average)
-                    estimated_nodes = max(1, (slots + 23) // 24)
-                    rec['nodes'] = str(estimated_nodes)
-                else:
-                    # Could be single or multi-node, can't determine
-                    rec['nodes'] = '1'
-        else:
-            # Non-PE job, definitely single node
-            rec['nodes'] = '1'
+    if rec.get('nodes'):
+        continue
+    if rec.get('no_pe'):
+        # Non-PE job: always a single host
+        rec['nodes'] = '1'
+        continue
+    if not rec.get('is_parallel'):
+        continue  # granted_pe not reported: leave nodes blank
+    try:
+        slots = int(rec.get('slots', ''))
+    except ValueError:
+        continue  # slot count not reported: nothing to compute from
+    pe_config = pe_configs.get(rec.get('pe_name', ''))
+    slots_per_host = pe_config['slots_per_host'] if pe_config else ''
+    if slots_per_host == 'SMP':
+        # All slots on one host
+        rec['nodes'] = '1'
+    elif slots_per_host.isdigit() and int(slots_per_host) > 0:
+        # Fixed slots per host: the node count follows from the slot count
+        per_host = int(slots_per_host)
+        rec['nodes'] = str(max(1, (slots + per_host - 1) // per_host))
+    else:
+        # fill_up, round_robin, unknown rule, or no PE config: the layout
+        # depends on runtime placement and can't be determined from qacct.
+        rec['nodes_estimated'] = estimate_nodes(slots)
 
 print(f"Parsed {len(records)} job records from qacct", file=sys.stderr)
 
@@ -471,7 +466,7 @@ fieldnames = [
     'cpus_req', 'mem_req', 'nodes', 'nodelist', 'submit_time',
     'start_time', 'end_time', 'exit_status', 'pe_name', 'slots',
     'mem_used', 'cpu_time_used', 'walltime_used',
-    'priority', 'cpus_alloc'
+    'priority', 'cpus_alloc', 'nodes_estimated'
 ]
 
 output_records = []
@@ -481,13 +476,8 @@ for rec in records:
     row['scheduler'] = scheduler
     row['scheduler_version'] = scheduler_version
 
-    # Set reasonable defaults
-    if not row['cpus_req']:
-        row['cpus_req'] = row.get('slots', '1')  # Use slots if cpus_req not set
-    if not row['nodes']:
-        row['nodes'] = '1'
-    if not row['group']:
-        row['group'] = 'unknown'
+    # Values the scheduler didn't report stay blank (#25). The slot count
+    # is in its own 'slots' column.
 
     if DEBUG:
         debug_record(row['job_id'], row, fieldnames)

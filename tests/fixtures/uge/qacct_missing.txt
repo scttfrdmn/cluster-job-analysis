@@ -1,0 +1,65 @@
+==============================================================
+qname        all.q
+hostname     node201
+owner        zed
+project      proj_z
+jobname      no_group_no_pe
+jobnumber    3001
+taskid       undefined
+qsub_time    Mon Jan 15 08:00:00 2024
+start_time   Mon Jan 15 08:01:00 2024
+end_time     Mon Jan 15 08:11:00 2024
+granted_pe   NONE
+failed       0
+exit_status  0
+ru_wallclock 600
+==============================================================
+qname        all.q
+hostname     node202
+group        bio
+owner        yan
+project      proj_y
+jobname      big_mpi
+jobnumber    3002
+taskid       undefined
+qsub_time    Mon Jan 15 09:00:00 2024
+start_time   Mon Jan 15 09:01:00 2024
+end_time     Mon Jan 15 10:01:00 2024
+granted_pe   mpi
+slots        96
+failed       0
+exit_status  0
+ru_wallclock 3600
+==============================================================
+qname        all.q
+hostname     node203
+group        bio
+owner        yan
+project      proj_y
+jobname      small_smp
+jobnumber    3003
+taskid       undefined
+qsub_time    Mon Jan 15 09:00:00 2024
+start_time   Mon Jan 15 09:01:00 2024
+end_time     Mon Jan 15 10:01:00 2024
+granted_pe   smp
+slots        8
+failed       0
+exit_status  0
+ru_wallclock 3600
+==============================================================
+qname        all.q
+hostname     node204
+group        bio
+owner        yan
+project      proj_y
+jobname      no_pe_field
+jobnumber    3004
+taskid       undefined
+qsub_time    Mon Jan 15 09:00:00 2024
+start_time   Mon Jan 15 09:01:00 2024
+end_time     Mon Jan 15 10:01:00 2024
+slots        4
+failed       0
+exit_status  0
+ru_wallclock 3600
