@@ -503,3 +503,31 @@ PYEOF
     # bob's account was account_0001 in the v1.3.0 mapping.
     [ "$(csv_column out.csv account | head -1)" = "account_0001" ]
 }
+
+@test "project: with the option, new account and group IDs are numbered in random order" {
+    printf 'user,group,account\n' > in.csv
+    for n in 1 2 3 4 5 6 7 8; do printf 'u%s,proj100000%s,proj100000%s_a\n' "$n" "$n" "$n" >> in.csv; done
+    sorted_in=""
+    for attempt in 1 2; do
+        rm -f out.csv map.txt
+        anon --project-pattern "$PROJECT_PATTERN" in.csv out.csv map.txt >/dev/null
+        # Name the categories whose IDs follow the sorted order of the real
+        # names. With 8 names, that happens by chance once in 40,320 runs.
+        sorted_in+=$(python3 -c '
+import json, sys
+maps = json.load(open(sys.argv[1]))["maps"]
+for category in ("account", "group", "user"):
+    ids = [maps[category][k] for k in sorted(maps[category])]
+    assert sorted(ids) == ["%s_%04d" % (category, i) for i in range(1, 9)], ids
+    if ids == sorted(ids):
+        print(category)' map.txt)$'\n'
+    done
+    # No category is in sorted order on both runs.
+    echo "sorted: ${sorted_in}"
+    [ -z "$(printf '%s' "${sorted_in}" | grep -v '^$' | sort | uniq -d)" ]
+    # Without the option, the same file is numbered in sorted order.
+    rm -f out.csv map.txt
+    anon in.csv out.csv map.txt >/dev/null
+    [ "$(csv_column out.csv account | head -1)" = "account_0001" ]
+    [ "$(csv_column out.csv account | tail -1)" = "account_0008" ]
+}

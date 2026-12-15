@@ -72,10 +72,12 @@ Options:
                      holds the project number. For accounts proj123_general
                      and proj123_cds, 'proj([0-9]+)' gives both the same
                      project_0001 ID. Accounts that don't match get a blank
-                     project. Project IDs are kept in the mapping file and
-                     numbered in random order, so they don't reveal the order
-                     of the real project numbers. Use the same pattern on
-                     every run that shares a mapping file.
+                     project. Project IDs are kept in the mapping file. With
+                     this option, all new IDs (users, accounts, groups, ...)
+                     are numbered in random order rather than sorted order,
+                     so they don't reveal the order of the real project
+                     numbers. Use the same pattern on every run that shares
+                     a mapping file.
   --yes, -y          Continue without asking if the data check finds problems
   --help, -h         Show this help
 
@@ -544,9 +546,14 @@ def run(input_path, output_path, mapping_path, job_names_mode):
             if pattern:
                 accounts.add(cell(row, account_idx))
 
+    # With --project-pattern, every new ID is numbered in random order. In
+    # sorted order, the first account (or group) ID of each project would
+    # follow the order of the real project numbers wherever a name holds one,
+    # and the project column links those IDs to their project.
     new_counts = {}
     for category, names in seen.items():
-        new_counts[category] = assign_ids(maps.setdefault(category, {}), category, names)
+        new_counts[category] = assign_ids(maps.setdefault(category, {}), category, names,
+                                          shuffle=pattern is not None)
 
     # Project of each real account name, from the text the pattern captures.
     # Accounts that don't match have no project and get a blank cell.

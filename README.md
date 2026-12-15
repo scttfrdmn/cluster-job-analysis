@@ -416,7 +416,8 @@ user_0002,group_0002,account_0001,partition_0001,node_0001,32
 ### Stable IDs across files
 
 New names get the next free number, in sorted order, so IDs never depend on row
-order. To join anonymized files (jobs and cluster config, or several export
+order (with `--project-pattern` they are numbered in random order instead; see
+below). To join anonymized files (jobs and cluster config, or several export
 periods), **pass the same mapping file to every run**. Its IDs are reused, so the
 same user, account or host gets the same ID in every file.
 
@@ -452,10 +453,12 @@ user_0004,group_0003,account_0004,partition_0001,1004,
 - Project IDs are stored in the mapping file, so they stay the same across
   files and export periods. Use the same pattern on every run that shares a
   mapping file.
-- New project IDs are numbered in random order, so they don't follow the order
-  of the real project numbers. Account IDs are still numbered in sorted order
-  of the real account names, so where the project number leads the account
-  name, the order of account IDs can still show the order of projects.
+- With `--project-pattern`, every new ID (project, account, group, user and so
+  on) is numbered in random order rather than sorted order. In sorted order,
+  the first account or group ID of each project would follow the order of the
+  real project numbers wherever a name holds one. IDs already in a reused
+  mapping file keep their numbers; start a new mapping file to get random
+  numbering throughout.
 - Real account names and project numbers are written only to the mapping file.
   The pattern isn't printed or logged, since it can describe a site's naming
   scheme.
