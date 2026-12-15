@@ -160,10 +160,11 @@ for acct_file in acct_files:
                 'job_id': job_id,
                 'job_name': attrs.get('jobname', ''),
                 'queue': attrs.get('queue', ''),
-                'cpus': attrs.get('Resource_List.ncpus',
-                        attrs.get('Resource_List.nodes', '1')),
+                # Blank when not reported (#25). Resource_List.nodes is a
+                # node spec such as "2:ppn=8", not a CPU count.
+                'cpus': attrs.get('Resource_List.ncpus', ''),
                 'mem_req': attrs.get('Resource_List.mem', ''),
-                'nodes': attrs.get('Resource_List.nodect', '1'),
+                'nodes': attrs.get('Resource_List.nodect', ''),
                 'nodelist': attrs.get('exec_host', ''),
                 'submit_time': '',  # Parse from ctime if available
                 'start_time': '',   # Parse from start if available

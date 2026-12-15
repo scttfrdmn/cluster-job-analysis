@@ -136,7 +136,7 @@ fieldnames = [
     'partition', 'qos', 'priority', 'reservation',
     'gpu_count', 'gpu_types', 'node_type',
     'eligible_time', 'walltime_req', 'gpu_req', 'wait_reason',
-    'mem_used_total', 'runaway',
+    'mem_used_total', 'runaway', 'mem_req_basis',
 ]
 
 # Jobs that started this close to the squeue snapshot are not judged, to
@@ -296,6 +296,28 @@ def format_mb(mb):
     return '' if mb is None else str(int(mb))
 
 
+def slurm_version_at_least(version, major, minor):
+    m = re.search(r'(\d+)\.(\d+)', version or '')
+    return bool(m) and (int(m.group(1)), int(m.group(2))) >= (major, minor)
+
+
+# From Slurm 21.08 on, sacct's ReqMem is the job's total and has no suffix.
+# Older versions append 'n' (per node) or 'c' (per CPU).
+REQMEM_IS_JOB_TOTAL = slurm_version_at_least(scheduler_version, 21, 8)
+
+
+def split_req_mem(req_mem):
+    """Return (value without suffix, basis): per_node, per_cpu, job or ''."""
+    value = (req_mem or '').strip()
+    if value.endswith('n'):
+        return value[:-1], 'per_node'
+    if value.endswith('c'):
+        return value[:-1], 'per_cpu'
+    if value and REQMEM_IS_JOB_TOTAL:
+        return value, 'job'
+    return value, ''
+
+
 # ---------------------------------------------------------------------------
 # Runaway check setup (#26)
 # ---------------------------------------------------------------------------
@@ -355,10 +377,9 @@ def build_record(job):
     cpu_seconds = parse_duration_field(row, 'TotalCPU')
     walltime_seconds = parse_duration_field(row, 'Elapsed')
 
-    # ReqMem: SLURM supports per-node (n) and per-core (c) suffixes on older
-    # versions. Per-core values need multiplying by ReqCPUS to get a total;
-    # the raw value is stored here.
-    mem_req_normalized = row.get('ReqMem', '').rstrip('n')
+    # ReqMem: the suffix (older Slurm) or the version says what it counts.
+    # The value is exported as reported; mem_req_basis records the basis.
+    mem_req, mem_req_basis = split_req_mem(row.get('ReqMem', ''))
 
     partition = row.get('Partition', '')
     qos = row.get('QOS', '')
@@ -381,7 +402,7 @@ def build_record(job):
         'job_id': row.get('JobID', ''),
         'job_name': row.get('JobName', ''),
         'cpus_req': row.get('ReqCPUS', ''),
-        'mem_req': mem_req_normalized,
+        'mem_req': mem_req,
         'nodes': row.get('NNodes', ''),
         'nodelist': row.get('NodeList', ''),
         'submit_time': row.get('Submit', ''),
@@ -406,16 +427,9 @@ def build_record(job):
         'wait_reason': blank_if(row.get('Reason', ''), {'', 'None'}),
         'mem_used_total': format_mb(job['mem_total']),
         'runaway': flag,
+        'mem_req_basis': mem_req_basis,
     }
-
-    # Set defaults for missing values
-    if not record['group']:
-        record['group'] = 'unknown'
-    if not record['cpus_req']:
-        record['cpus_req'] = '1'
-    if not record['nodes']:
-        record['nodes'] = '1'
-
+    # Values the scheduler didn't report stay blank (#25).
     return record
 
 

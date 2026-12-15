@@ -337,8 +337,6 @@ for acct_file in acct_files:
                 # Nodes count
                 if 'Resource_List.nodect' in attrs:
                     record['nodes'] = attrs['Resource_List.nodect']
-                elif not record['nodes']:
-                    record['nodes'] = '1'
 
                 # Execution hosts
                 if 'exec_host' in attrs:
@@ -420,9 +418,7 @@ for acct_file in acct_files:
                         except:
                             pass
 
-                # Defaults
-                if not record['cpus_req']:
-                    record['cpus_req'] = '1'
+                # Values the scheduler didn't report stay blank (#25).
 
                 if DEBUG:
                     debug_record(record['job_id'], record, [

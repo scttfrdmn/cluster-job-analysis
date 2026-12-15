@@ -84,7 +84,7 @@ fieldnames = [
     'scheduler', 'scheduler_version',
     'user', 'group', 'account', 'job_id', 'job_name', 'queue',
     'slots', 'mem_req', 'nodes', 'nodelist', 'submit_time',
-    'start_time', 'end_time', 'exit_status'
+    'start_time', 'end_time', 'exit_status', 'mem_used'
 ]
 
 with open(sys.argv[2], 'w', newline='') as csvfile:
@@ -114,9 +114,14 @@ with open(sys.argv[2], 'w', newline='') as csvfile:
                 'job_id': rec.get('jobnumber', ''),
                 'job_name': rec.get('jobname', ''),
                 'queue': rec.get('qname', ''),
-                'slots': rec.get('slots', '1'),  # CPUs/cores
-                'mem_req': rec.get('maxvmem', rec.get('ru_maxrss', '')),
-                'nodes': '1',  # UGE doesn't always track nodes explicitly
+                'slots': rec.get('slots', ''),  # CPUs/cores
+                # qacct doesn't report the memory request. maxvmem and
+                # ru_maxrss are memory USED, so they go in mem_used (#25).
+                'mem_req': '',
+                'mem_used': rec.get('maxvmem', rec.get('ru_maxrss', '')),
+                # A job without a parallel environment runs on one host;
+                # otherwise the host count isn't in qacct (#25).
+                'nodes': '1' if rec.get('granted_pe') in ('NONE', 'undefined') else '',
                 'nodelist': rec.get('hostname', ''),
                 'submit_time': parse_uge_date(rec.get('qsub_time', '')),
                 'start_time': parse_uge_date(rec.get('start_time', '')),

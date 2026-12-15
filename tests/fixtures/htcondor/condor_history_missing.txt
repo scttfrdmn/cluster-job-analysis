@@ -1,0 +1,2 @@
+Owner	AcctGroup	AccountingGroup	ClusterId	ProcId	JobStatus	JobPrio	RequestCpus	RequestMemory	RequestGPUs	NumJobStarts	LastRemoteHost	QDate	JobStartDate	CompletionDate	ExitCode	MemoryUsage	RemoteSysCpu	RemoteUserCpu	RemoteWallClockTime	CumulativeRemoteSysCpu	CumulativeRemoteUserCpu
+zed	undefined	undefined	4001	0	4	0	undefined	2048	undefined	1	slot1@node301	1705305600	1705305912	1705313430	0	1000	10	100	600	10	100

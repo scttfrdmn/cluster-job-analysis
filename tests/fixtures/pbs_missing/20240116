@@ -1,0 +1,4 @@
+01/16/2024 08:05:12;S;2001.pbs;user=zed;project=proj_z;jobname=bare;queue=workq;ctime=1705392000;start=1705392312
+01/16/2024 09:00:00;E;2001.pbs;user=zed;project=proj_z;jobname=bare;queue=workq;ctime=1705392000;start=1705392312;end=1705395600;Exit_status=0;resources_used.walltime=00:54:48
+01/16/2024 10:00:00;E;2002.pbs;user=yan;group=bio;jobname=torque_spec;queue=workq;ctime=1705392000;start=1705392312;end=1705399200;Exit_status=0;Resource_List.nodes=2:ppn=8;exec_host=n1/0+n1/1+n2/0
+01/16/2024 11:00:00;E;2003.pbs;user=xia;group=bio;jobname=hosts_only;queue=workq;ctime=1705392000;start=1705392312;end=1705399200;Exit_status=0;exec_host=n3/0+n4/0

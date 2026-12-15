@@ -388,13 +388,7 @@ for rec in records:
     row['scheduler'] = scheduler
     row['scheduler_version'] = scheduler_version
 
-    # Set reasonable defaults
-    if not row['cpus_req']:
-        row['cpus_req'] = '1'
-    if not row['nodes']:
-        row['nodes'] = '1'
-    if not row['group']:
-        row['group'] = 'unknown'
+    # Values the scheduler didn't report stay blank (#25).
 
     # Warn if key timing fields are all empty — likely an unrecognised bhist format
     if not row['submit_time'] and not row['start_time'] and not row['end_time']:

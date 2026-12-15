@@ -146,13 +146,14 @@ teardown() {
     assert_csv_field "$TMPDIR/slurm_out.csv" 7 cpu_time_used ""
 }
 
-@test "SLURM parser: per-core ReqMem suffix n stripped" {
+@test "SLURM parser: per-CPU ReqMem suffix moves to mem_req_basis" {
     run_python_block export_with_users.sh 1 \
         "$FIXTURES/slurm/sacct_parsable2.txt" \
         "$TMPDIR/slurm_out.csv" \
         slurm test-22.05
-    # Job 1007 (grace): ReqMem=2Gc — 'c' means per-core, stored as-is but 'n' suffix stripped
-    assert_csv_field "$TMPDIR/slurm_out.csv" 7 mem_req "2Gc"
+    # Job 1007 (grace): ReqMem=2Gc — 'c' means per CPU
+    assert_csv_field "$TMPDIR/slurm_out.csv" 7 mem_req "2G"
+    assert_csv_field "$TMPDIR/slurm_out.csv" 7 mem_req_basis per_cpu
 }
 
 @test "SLURM parser: scheduler column populated" {
@@ -921,4 +922,141 @@ print(''.join(r['runaway'] for r in csv.DictReader(open('$TMPDIR/slurm_out.csv')
         "$TMPDIR/condor_out.csv" htcondor "test-10.0"
     # eve job 1005.0: CompletionDate=0 (held/never completed)
     assert_csv_field "$TMPDIR/condor_out.csv" 6 end_time ""
+}
+
+# ---------------------------------------------------------------------------
+# #25: values the scheduler didn't report stay blank, in every exporter
+# ---------------------------------------------------------------------------
+
+@test "No made-up values: SLURM leaves missing group, CPUs and nodes blank" {
+    run_python_block export_with_users.sh 1 \
+        "$FIXTURES/slurm/sacct_missing.txt" "$TMPDIR/out.csv" slurm 20.11.9
+    assert_csv_field "$TMPDIR/out.csv" 1 group ""
+    assert_csv_field "$TMPDIR/out.csv" 1 cpus_req ""
+    assert_csv_field "$TMPDIR/out.csv" 1 nodes ""
+}
+
+@test "No made-up values: SLURM 64Gn, 64G and 2Gc can be told apart (Slurm < 21.08)" {
+    run_python_block export_with_users.sh 1 \
+        "$FIXTURES/slurm/sacct_missing.txt" "$TMPDIR/out.csv" slurm 20.11.9
+    assert_csv_field "$TMPDIR/out.csv" 1 mem_req 64G
+    assert_csv_field "$TMPDIR/out.csv" 1 mem_req_basis per_node
+    assert_csv_field "$TMPDIR/out.csv" 2 mem_req 64G
+    assert_csv_field "$TMPDIR/out.csv" 2 mem_req_basis ""
+    assert_csv_field "$TMPDIR/out.csv" 3 mem_req 2G
+    assert_csv_field "$TMPDIR/out.csv" 3 mem_req_basis per_cpu
+}
+
+@test "No made-up values: SLURM >= 21.08 ReqMem without suffix is the job total" {
+    run_python_block export_with_users.sh 1 \
+        "$FIXTURES/slurm/sacct_missing.txt" "$TMPDIR/out.csv" slurm 23.02.6
+    assert_csv_field "$TMPDIR/out.csv" 2 mem_req_basis job
+}
+
+@test "No made-up values: LSF leaves missing group, CPUs and nodes blank" {
+    run_python_block export_lsf_comprehensive.sh 1 \
+        "$FIXTURES/lsf/bhist_missing.txt" /dev/null "$TMPDIR/out.csv" false lsf test
+    assert_csv_field "$TMPDIR/out.csv" 1 group ""
+    assert_csv_field "$TMPDIR/out.csv" 1 cpus_req ""
+    assert_csv_field "$TMPDIR/out.csv" 1 nodes ""
+}
+
+@test "No made-up values: PBS comprehensive leaves missing group, CPUs and nodes blank" {
+    run_python_block export_pbs_comprehensive.sh 1 \
+        pbs "PBS Pro" test "$FIXTURES/pbs_missing/20240116" "$TMPDIR/out.csv"
+    assert_csv_field "$TMPDIR/out.csv" 1 group ""
+    assert_csv_field "$TMPDIR/out.csv" 1 cpus_req ""
+    assert_csv_field "$TMPDIR/out.csv" 1 nodes ""
+}
+
+@test "No made-up values: PBS comprehensive counts nodes from exec_host when nodect is missing" {
+    run_python_block export_pbs_comprehensive.sh 1 \
+        pbs "PBS Pro" test "$FIXTURES/pbs_missing/20240116" "$TMPDIR/out.csv"
+    # Job 2003: exec_host=n3/0+n4/0, no Resource_List
+    assert_csv_field "$TMPDIR/out.csv" 3 nodes 2
+}
+
+@test "No made-up values: PBS data leaves missing CPUs and nodes blank" {
+    run_python_block export_pbs_data.sh 1 \
+        "$FIXTURES/pbs_missing" 20240116 20240116 "$TMPDIR/out.csv" pbs test
+    assert_csv_field "$TMPDIR/out.csv" 1 cpus ""
+    assert_csv_field "$TMPDIR/out.csv" 1 nodes ""
+}
+
+@test "No made-up values: PBS data doesn't read a Torque node spec as a CPU count" {
+    run_python_block export_pbs_data.sh 1 \
+        "$FIXTURES/pbs_missing" 20240116 20240116 "$TMPDIR/out.csv" pbs test
+    # Job 2002: Resource_List.nodes=2:ppn=8, no Resource_List.ncpus
+    assert_csv_field "$TMPDIR/out.csv" 2 cpus ""
+}
+
+@test "No made-up values: UGE comprehensive leaves missing group and CPUs blank" {
+    run_python_block export_uge_comprehensive.sh 1 \
+        "$FIXTURES/uge/qacct_missing.txt" "$FIXTURES/uge/pe_config.txt" "$TMPDIR/out.csv" uge GE test
+    assert_csv_field "$TMPDIR/out.csv" 1 group ""
+    assert_csv_field "$TMPDIR/out.csv" 1 cpus_req ""
+}
+
+@test "No made-up values: UGE nodes only when known, estimate in its own column" {
+    run_python_block export_uge_comprehensive.sh 1 \
+        "$FIXTURES/uge/qacct_missing.txt" "$FIXTURES/uge/pe_config.txt" "$TMPDIR/out.csv" uge GE test
+    # 3001: no PE → 1 node, not an estimate
+    assert_csv_field "$TMPDIR/out.csv" 1 nodes 1
+    assert_csv_field "$TMPDIR/out.csv" 1 nodes_estimated ""
+    # 3002: 96 slots, fill_up → layout unknown, estimate only
+    assert_csv_field "$TMPDIR/out.csv" 2 nodes ""
+    assert_csv_field "$TMPDIR/out.csv" 2 nodes_estimated 4
+    # 3003: SMP PE → 1 node
+    assert_csv_field "$TMPDIR/out.csv" 3 nodes 1
+    # 3004: granted_pe not reported → unknown
+    assert_csv_field "$TMPDIR/out.csv" 4 nodes ""
+    assert_csv_field "$TMPDIR/out.csv" 4 nodes_estimated ""
+}
+
+@test "No made-up values: UGE without PE config puts small PE jobs in nodes_estimated" {
+    run_python_block export_uge_comprehensive.sh 1 \
+        "$FIXTURES/uge/qacct_missing.txt" /dev/null "$TMPDIR/out.csv" uge GE test
+    # 3003: 8 slots, smp, but no PE config to say it's SMP
+    assert_csv_field "$TMPDIR/out.csv" 3 nodes ""
+    assert_csv_field "$TMPDIR/out.csv" 3 nodes_estimated 1
+}
+
+@test "No made-up values: UGE data leaves missing slots and PE-job nodes blank" {
+    run_python_block export_uge_data.sh 1 \
+        "$FIXTURES/uge/qacct_missing.txt" "$TMPDIR/out.csv" uge test
+    assert_csv_field "$TMPDIR/out.csv" 1 slots ""
+    assert_csv_field "$TMPDIR/out.csv" 1 nodes 1
+    assert_csv_field "$TMPDIR/out.csv" 2 nodes ""
+}
+
+@test "No made-up values: UGE data puts maxvmem in mem_used, not mem_req" {
+    run_python_block export_uge_data.sh 1 \
+        "$FIXTURES/uge/qacct.txt" "$TMPDIR/out.csv" uge test
+    assert_csv_field "$TMPDIR/out.csv" 1 mem_req ""
+    assert_csv_field "$TMPDIR/out.csv" 1 mem_used 55834214400.000
+}
+
+@test "No made-up values: HTCondor leaves missing group, CPUs and nodes blank" {
+    run_python_block export_htcondor_data.sh 1 \
+        "$FIXTURES/htcondor/condor_history_missing.txt" "$TMPDIR/out.csv" htcondor test
+    assert_csv_field "$TMPDIR/out.csv" 1 group ""
+    assert_csv_field "$TMPDIR/out.csv" 1 cpus_req ""
+    assert_csv_field "$TMPDIR/out.csv" 1 nodes ""
+}
+
+@test "No made-up values: HTCondor never writes the string 'undefined'" {
+    run_python_block export_htcondor_data.sh 1 \
+        "$FIXTURES/htcondor/condor_history_missing.txt" "$TMPDIR/out.csv" htcondor test
+    ! grep -q undefined "$TMPDIR/out.csv"
+}
+
+@test "No made-up values: no exporter fills in 'unknown' or a default of 1" {
+    for script in export_with_users.sh export_lsf_comprehensive.sh export_pbs_comprehensive.sh \
+                  export_pbs_data.sh export_uge_comprehensive.sh export_uge_data.sh export_htcondor_data.sh; do
+        if grep -nE "= *'unknown'$|\] *= *'1'$|get\([^)]*, *'1'\)" "$REPO_ROOT/$script" \
+            | grep -v "rec\['nodes'\] = '1'" ; then
+            echo "default found in $script" >&2
+            return 1
+        fi
+    done
 }
