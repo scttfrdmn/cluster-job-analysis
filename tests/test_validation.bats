@@ -226,3 +226,25 @@ load_validation
     run validate_and_sanitize_date "2024-01-15" "unknown"
     [ "$status" -ne 0 ]
 }
+
+# ---------------------------------------------------------------------------
+# Leading zeros: 08 and 09 are not valid octal numbers
+# ---------------------------------------------------------------------------
+
+@test "date validators: months and days 08 and 09 pass without any message" {
+    local n
+    for n in 08 09; do
+        run validate_date_slurm "2026-${n}-${n}"
+        [ "$status" -eq 0 ]
+        [ -z "$output" ]
+        run validate_date_lsf "2026/${n}/${n}"
+        [ "$status" -eq 0 ]
+        [ -z "$output" ]
+        run validate_date_pbs "2026${n}${n}"
+        [ "$status" -eq 0 ]
+        [ -z "$output" ]
+        run validate_date_uge "${n}/${n}/2026"
+        [ "$status" -eq 0 ]
+        [ -z "$output" ]
+    done
+}

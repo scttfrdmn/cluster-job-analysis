@@ -147,6 +147,7 @@ SAFE_COLUMNS = {
     'slots_per_host', 'allocation_rule',
     'submit_time', 'eligible_time', 'start_time', 'end_time',
     'exit_status', 'status', 'state', 'state_simplified', 'wait_reason',
+    'runaway',
     'cpu_time_used', 'walltime_used', 'walltime_req', 'priority',
     'memory', 'memory_mb', 'mem_total', 'mem_total_mb', 'max_jobs',
     'max_slots', 'num_proc', 'ncores', 'ncpus', 'nthreads', 'load_avg',

@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Date checks (all schedulers)**: months and days `08` and `09` no longer
+  print `value too great for base`. The export itself was not affected.
+- **Anonymizer**: the SLURM `runaway` column (yes, no or blank) is on the
+  list of reviewed columns, so it no longer triggers the warning that it may
+  contain identifying data.
 - **Lint**: `./lint_python.sh` failed on every run. `pyproject.toml` set
   `target-version = "py36"`, which current ruff rejects. The extractor only
   matched `python3 << 'PYTHON_EOF'`, so it skipped the 16 blocks written as

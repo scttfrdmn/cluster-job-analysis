@@ -121,6 +121,26 @@ PYEOF
     [[ "$output" != *"WARNING: these columns"* ]]
 }
 
+@test "anonymize: every column written by a job exporter is reviewed" {
+    local script
+    for script in "$REPO_ROOT"/export_with_users.sh "$REPO_ROOT"/export_*_data.sh "$REPO_ROOT"/export_*_comprehensive.sh; do
+        python3 - "$script" > in.csv << 'PY'
+import re
+import sys
+text = open(sys.argv[1]).read()
+block = re.search(r"fieldnames\s*=\s*\[(.*?)\]", text, re.S)
+columns = re.findall(r"'([^']+)'", block.group(1))
+print(','.join(columns))
+print(','.join('' for _ in columns))
+PY
+        rm -f out.csv map.txt
+        run anon --yes in.csv out.csv map.txt
+        echo "$script: $output"
+        [ "$status" -eq 0 ]
+        [[ "$output" != *"not reviewed"* ]]
+    done
+}
+
 @test "anonymize: unreviewed column is named and suppresses the safe line" {
     printf 'user,job_id,project_code\nalice,1,smith-grant-42\n' > in.csv
     run anon in.csv out.csv map.txt
