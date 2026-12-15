@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Date checks (all schedulers)**: months and days `08` and `09` no longer
+  print `value too great for base`. The export itself was not affected.
+- **Anonymizer**: the SLURM `runaway` column (yes, no or blank) is on the
+  list of reviewed columns, so it no longer triggers the warning that it may
+  contain identifying data.
+
 ## [1.3.0] - 2026-12-14
 
 Data-correctness and anonymization release. Several CSV columns change

@@ -6,6 +6,9 @@
 # Source this file in scripts that need input validation.
 #
 
+# The range checks below use 10# to read the digits as decimal. Without it, Bash
+# reads a leading zero as octal and prints an error for 08 and 09.
+
 # Validate SLURM date format: YYYY-MM-DD
 validate_date_slurm() {
     local date="$1"
@@ -20,17 +23,17 @@ validate_date_slurm() {
     month=$(echo "${date}" | cut -d- -f2)
     day=$(echo "${date}" | cut -d- -f3)
 
-    if [[ "${year}" -lt 2000 ]] || [[ "${year}" -gt 2099 ]]; then
+    if [[ "10#${year}" -lt 2000 ]] || [[ "10#${year}" -gt 2099 ]]; then
         echo "ERROR: Year out of range (2000-2099): ${year}" >&2
         return 1
     fi
 
-    if [[ "${month}" -lt 1 ]] || [[ "${month}" -gt 12 ]]; then
+    if [[ "10#${month}" -lt 1 ]] || [[ "10#${month}" -gt 12 ]]; then
         echo "ERROR: Month out of range (01-12): ${month}" >&2
         return 1
     fi
 
-    if [[ "${day}" -lt 1 ]] || [[ "${day}" -gt 31 ]]; then
+    if [[ "10#${day}" -lt 1 ]] || [[ "10#${day}" -gt 31 ]]; then
         echo "ERROR: Day out of range (01-31): ${day}" >&2
         return 1
     fi
@@ -51,17 +54,17 @@ validate_date_lsf() {
     month=$(echo "${date}" | cut -d/ -f2)
     day=$(echo "${date}" | cut -d/ -f3)
 
-    if [[ "${year}" -lt 2000 ]] || [[ "${year}" -gt 2099 ]]; then
+    if [[ "10#${year}" -lt 2000 ]] || [[ "10#${year}" -gt 2099 ]]; then
         echo "ERROR: Year out of range (2000-2099): ${year}" >&2
         return 1
     fi
 
-    if [[ "${month}" -lt 1 ]] || [[ "${month}" -gt 12 ]]; then
+    if [[ "10#${month}" -lt 1 ]] || [[ "10#${month}" -gt 12 ]]; then
         echo "ERROR: Month out of range (01-12): ${month}" >&2
         return 1
     fi
 
-    if [[ "${day}" -lt 1 ]] || [[ "${day}" -gt 31 ]]; then
+    if [[ "10#${day}" -lt 1 ]] || [[ "10#${day}" -gt 31 ]]; then
         echo "ERROR: Day out of range (01-31): ${day}" >&2
         return 1
     fi
@@ -82,17 +85,17 @@ validate_date_pbs() {
     month="${date:4:2}"
     day="${date:6:2}"
 
-    if [[ "${year}" -lt 2000 ]] || [[ "${year}" -gt 2099 ]]; then
+    if [[ "10#${year}" -lt 2000 ]] || [[ "10#${year}" -gt 2099 ]]; then
         echo "ERROR: Year out of range (2000-2099): ${year}" >&2
         return 1
     fi
 
-    if [[ "${month}" -lt 1 ]] || [[ "${month}" -gt 12 ]]; then
+    if [[ "10#${month}" -lt 1 ]] || [[ "10#${month}" -gt 12 ]]; then
         echo "ERROR: Month out of range (01-12): ${month}" >&2
         return 1
     fi
 
-    if [[ "${day}" -lt 1 ]] || [[ "${day}" -gt 31 ]]; then
+    if [[ "10#${day}" -lt 1 ]] || [[ "10#${day}" -gt 31 ]]; then
         echo "ERROR: Day out of range (01-31): ${day}" >&2
         return 1
     fi
@@ -113,17 +116,17 @@ validate_date_uge() {
     day=$(echo "${date}" | cut -d/ -f2)
     year=$(echo "${date}" | cut -d/ -f3)
 
-    if [[ "${year}" -lt 2000 ]] || [[ "${year}" -gt 2099 ]]; then
+    if [[ "10#${year}" -lt 2000 ]] || [[ "10#${year}" -gt 2099 ]]; then
         echo "ERROR: Year out of range (2000-2099): ${year}" >&2
         return 1
     fi
 
-    if [[ "${month}" -lt 1 ]] || [[ "${month}" -gt 12 ]]; then
+    if [[ "10#${month}" -lt 1 ]] || [[ "10#${month}" -gt 12 ]]; then
         echo "ERROR: Month out of range (01-12): ${month}" >&2
         return 1
     fi
 
-    if [[ "${day}" -lt 1 ]] || [[ "${day}" -gt 31 ]]; then
+    if [[ "10#${day}" -lt 1 ]] || [[ "10#${day}" -gt 31 ]]; then
         echo "ERROR: Day out of range (01-31): ${day}" >&2
         return 1
     fi
