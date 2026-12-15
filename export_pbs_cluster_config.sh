@@ -58,11 +58,11 @@ echo "Parsing pbsnodes output into CSV format..."
 
 # Parse pbsnodes output into CSV
 python3 - "${TEMP_FILE}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
-import sys
 import csv
 import re
+import sys
 
-with open(sys.argv[1], 'r') as f:
+with open(sys.argv[1]) as f:
     lines = f.readlines()
 
 nodes = []
@@ -131,7 +131,7 @@ for line in lines:
                 mem_kb = int(value.replace('kb', ''))
                 mem_mb = mem_kb // 1024
                 current_node['memory_mb'] = str(mem_mb)
-            except:
+            except Exception:
                 pass
 
         elif key == 'gpus':
@@ -214,7 +214,7 @@ python3 - "${OUTPUT_FILE}" << 'PYTHON_EOF'
 import csv
 import sys
 
-with open(sys.argv[1], 'r') as f:
+with open(sys.argv[1]) as f:
     reader = csv.DictReader(f)
     nodes = list(reader)
 
@@ -280,7 +280,7 @@ for ntype in sorted(type_counts.keys()):
 gpu_nodes = [n for n in nodes if n.get('gpus') and int(n.get('gpus', '0')) > 0]
 if gpu_nodes:
     total_gpus = sum(int(n['gpus']) for n in gpu_nodes)
-    print(f"\nGPU Details:")
+    print("\nGPU Details:")
     print(f"  GPU Nodes: {len(gpu_nodes)}")
     print(f"  Total GPUs: {total_gpus}")
 

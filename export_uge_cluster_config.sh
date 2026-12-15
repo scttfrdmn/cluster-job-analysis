@@ -64,9 +64,9 @@ echo "Parsing qhost output into CSV format..."
 
 # Parse qhost output into CSV
 python3 - "${USE_XML}" "${TEMP_XML}" "${TEMP_TEXT}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
-import sys
 import csv
 import re
+import sys
 import xml.etree.ElementTree as ET
 
 use_xml = sys.argv[1] == 'true'
@@ -118,14 +118,14 @@ if use_xml:
                         mem_bytes = float(value)
                         mem_mb = int(mem_bytes / (1024 * 1024))
                         host_data['mem_total'] = str(mem_mb)
-                    except:
+                    except Exception:
                         host_data['mem_total'] = value
                 elif name == 'm_mem_used':
                     try:
                         mem_bytes = float(value)
                         mem_mb = int(mem_bytes / (1024 * 1024))
                         host_data['mem_used'] = str(mem_mb)
-                    except:
+                    except Exception:
                         host_data['mem_used'] = value
                 elif name == 'load_avg':
                     host_data['load_avg'] = value
@@ -147,7 +147,7 @@ if not use_xml:
     # Parse text output
     print("Parsing text output...", file=sys.stderr)
     try:
-        with open(text_file, 'r') as f:
+        with open(text_file) as f:
             lines = f.readlines()
 
         # Text format has header and data lines
@@ -254,7 +254,7 @@ python3 - "${OUTPUT_FILE}" << 'PYTHON_EOF'
 import csv
 import sys
 
-with open(sys.argv[1], 'r') as f:
+with open(sys.argv[1]) as f:
     reader = csv.DictReader(f)
     hosts = list(reader)
 

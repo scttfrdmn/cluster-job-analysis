@@ -162,15 +162,13 @@ echo "Parsing accounting records..."
 
 # Parse PBS accounting logs
 python3 - "pbs" "${PBS_VARIANT}" "${PBS_VERSION}" "${ACCT_FILES[@]}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
-import sys
+import bz2
 import csv
+import gzip
 import os
 import re
-import gzip
-import bz2
+import sys
 from datetime import datetime
-
-import os
 
 scheduler = sys.argv[1] if len(sys.argv) > 1 else 'pbs'
 scheduler_version = f"{sys.argv[2]} {sys.argv[3]}".strip() if len(sys.argv) > 3 else 'unknown'
@@ -225,14 +223,14 @@ for acct_file in acct_files:
 
     # Open file (handle gzip and bz2)
     if acct_file.endswith('.gz'):
-        opener = lambda f: gzip.open(f, 'rt')
+        opener = gzip.open
     elif acct_file.endswith('.bz2'):
-        opener = lambda f: bz2.open(f, 'rt')
+        opener = bz2.open
     else:
-        opener = lambda f: open(f, 'r')
+        opener = open
 
     try:
-        with opener(acct_file) as f:
+        with opener(acct_file, 'rt') as f:
             for line in f:
                 line = line.strip()
                 if not line or line.startswith('#'):
@@ -264,7 +262,7 @@ for acct_file in acct_files:
                 try:
                     dt = datetime.fromtimestamp(int(timestamp_str))
                     end_time = dt.strftime('%Y-%m-%d %H:%M:%S')
-                except:
+                except Exception:
                     end_time = ''
 
                 # Extract standard fields
@@ -372,7 +370,7 @@ for acct_file in acct_files:
                     try:
                         dt = datetime.fromtimestamp(int(attrs['ctime']))
                         record['submit_time'] = dt.strftime('%Y-%m-%d %H:%M:%S')
-                    except:
+                    except Exception:
                         pass
 
                 # Start time
@@ -380,7 +378,7 @@ for acct_file in acct_files:
                     try:
                         dt = datetime.fromtimestamp(int(attrs['start']))
                         record['start_time'] = dt.strftime('%Y-%m-%d %H:%M:%S')
-                    except:
+                    except Exception:
                         pass
 
                 # Resource usage (actual consumption)
@@ -405,7 +403,7 @@ for acct_file in acct_files:
                         try:
                             h, m, s = parts
                             record['cpu_time_used'] = str(int(h)*3600 + int(m)*60 + int(s))
-                        except:
+                        except Exception:
                             pass
 
                 if 'resources_used.walltime' in attrs:
@@ -415,7 +413,7 @@ for acct_file in acct_files:
                         try:
                             h, m, s = parts
                             record['walltime_used'] = str(int(h)*3600 + int(m)*60 + int(s))
-                        except:
+                        except Exception:
                             pass
 
                 # Values the scheduler didn't report stay blank (#25).
@@ -459,9 +457,9 @@ print("\n" + "="*80, file=sys.stderr)
 print("EXPORT STATISTICS", file=sys.stderr)
 print("="*80, file=sys.stderr)
 
-unique_users = len(set(r['user'] for r in records if r['user']))
-unique_groups = len(set(r['group'] for r in records if r['group']))
-unique_queues = len(set(r['queue'] for r in records if r['queue']))
+unique_users = len({r['user'] for r in records if r['user']})
+unique_groups = len({r['group'] for r in records if r['group']})
+unique_queues = len({r['queue'] for r in records if r['queue']})
 
 print(f"\nJobs exported: {len(records):,}", file=sys.stderr)
 print(f"Unique users: {unique_users:,}", file=sys.stderr)

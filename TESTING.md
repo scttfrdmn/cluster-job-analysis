@@ -65,9 +65,13 @@ Lint all embedded Python code:
 ```
 
 This script:
-1. Extracts Python code from bash heredocs
-2. Runs `ruff` linter on extracted code
-3. Reports any style or quality issues
+1. Extracts every Python heredoc from the export scripts and the anonymizer, in
+   both forms used in this repo: `python3 << 'PYTHON_EOF'` and
+   `python3 - "arg" ... << 'PYTHON_EOF'`. Each block ends at a line holding only
+   `PYTHON_EOF`
+2. Adds `standardize_cluster_config.py`
+3. Runs `ruff` on all of them, and exits non-zero on any finding. CI fails on
+   lint findings
 
 **Prerequisites:**
 ```bash
@@ -77,7 +81,10 @@ pip install ruff
 pipx install ruff
 ```
 
-**Configuration:** See `pyproject.toml` for ruff settings.
+**Configuration:** See `pyproject.toml` for ruff settings. Ruff targets `py37`,
+the oldest version current ruff accepts. The scripts themselves must still run on
+Python 3.6 with only the standard library, so don't use 3.7+ features such as
+`from __future__ import annotations` or dataclasses.
 
 ## Security Scanning
 

@@ -13,6 +13,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Anonymizer**: the SLURM `runaway` column (yes, no or blank) is on the
   list of reviewed columns, so it no longer triggers the warning that it may
   contain identifying data.
+- **Lint**: `./lint_python.sh` failed on every run. `pyproject.toml` set
+  `target-version = "py36"`, which current ruff rejects. The extractor only
+  matched `python3 << 'PYTHON_EOF'`, so it skipped the 16 blocks written as
+  `python3 - args << 'PYTHON_EOF'`. A non-zero block count from its helper
+  also aborted the script under `set -e`. The target is now `py37`, the ruff
+  settings are under `[tool.ruff.lint]`, and all 19 embedded blocks plus
+  `standardize_cluster_config.py` are linted (#28).
+- **Lint**: fixed the 77 findings this exposed: bare `except:` became
+  `except Exception:`; also redundant `open()` modes, import order, unused
+  and duplicate imports, `set(...)` generators, `lambda` assignments and
+  unused loop variables. No behavior change apart from `except Exception:`,
+  which no longer swallows `KeyboardInterrupt` and `SystemExit` (#28).
+
+### Changed
+- **CI**: the ruff step now fails the build on findings (#28).
 
 ## [1.3.0] - 2026-12-14
 
