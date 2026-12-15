@@ -31,8 +31,8 @@ teardown() {
         "$FIXTURES/slurm/sacct_parsable2.txt" \
         "$TMPDIR/slurm_out.csv" \
         slurm test-22.05
-    # Fixture has 8 data rows but 1 is a .batch step — expect 7 output rows
-    assert_csv_rows "$TMPDIR/slurm_out.csv" 7
+    # Fixture has 19 jobs plus their step rows — expect one row per job
+    assert_csv_rows "$TMPDIR/slurm_out.csv" 19
 }
 
 @test "SLURM parser: maps user field correctly" {
@@ -107,7 +107,7 @@ teardown() {
         "$FIXTURES/slurm/sacct_parsable2.txt" \
         "$TMPDIR/slurm_out.csv" \
         slurm test-22.05
-    # Job 1001: MaxRSS=45231600K → 45231600/1024 = 44171 MB
+    # Job 1001: MaxRSS=45231600K on the .batch step → 45231600/1024 = 44171 MB
     assert_csv_field "$TMPDIR/slurm_out.csv" 1 mem_used 44171
 }
 
@@ -169,6 +169,257 @@ teardown() {
         "$TMPDIR/slurm_out.csv" \
         slurm test-22.05
     assert_csv_field "$TMPDIR/slurm_out.csv" 1 scheduler_version test-22.05
+}
+
+# SLURM parser with a squeue snapshot taken at 2024-01-16T00:00:00 (#26).
+# Output goes to $TMPDIR/slurm_out.csv, stderr to $TMPDIR/slurm_err.txt.
+slurm_parse() {
+    local fixture="${1:-$FIXTURES/slurm/sacct_parsable2.txt}"
+    run_python_block export_with_users.sh 1 \
+        "$fixture" "$TMPDIR/slurm_out.csv" slurm test-22.05 \
+        "$FIXTURES/slurm/squeue_snapshot.txt" 2024-01-16T00:00:00 "" \
+        2> "$TMPDIR/slurm_err.txt"
+}
+
+# Data row (1-based) of a job ID in the SLURM output
+slurm_row() {
+    python3 - "$TMPDIR/slurm_out.csv" "$1" << 'PYEOF'
+import csv, sys
+for i, r in enumerate(csv.DictReader(open(sys.argv[1])), 1):
+    if r['job_id'] == sys.argv[2]:
+        print(i)
+PYEOF
+}
+
+slurm_field() {
+    assert_csv_field "$TMPDIR/slurm_out.csv" "$(slurm_row "$1")" "$2" "$3"
+}
+
+# --- #19: memory use comes from step rows ---------------------------------
+
+@test "SLURM parser: mem_used is the largest MaxRSS across steps" {
+    slurm_parse
+    # Job 1003: .batch 1000K, .extern 512K, .0 98304000K → 96000 MB
+    slurm_field 1003 mem_used 96000
+}
+
+@test "SLURM parser: mem_used blank when no step recorded memory" {
+    slurm_parse
+    # Job 1007: site without jobacct_gather — steps carry no MaxRSS
+    slurm_field 1007 mem_used ""
+}
+
+@test "SLURM parser: step MaxRSS of 0 does not hide a larger step" {
+    slurm_parse
+    # Job 1002: .batch 8192000K, .extern 0 → max is 8000
+    slurm_field 1002 mem_used 8000
+}
+
+@test "SLURM parser: still one output row per job, no step IDs" {
+    slurm_parse
+    run python3 -c "
+import csv
+ids = [r['job_id'] for r in csv.DictReader(open('$TMPDIR/slurm_out.csv'))]
+assert len(ids) == len(set(ids)), ids
+assert not any('.' in i for i in ids), ids
+"
+    [ "$status" -eq 0 ]
+}
+
+@test "SLURM parser: mem_used_total from TRESUsageInTot on steps" {
+    slurm_parse
+    # Job 1003 step .0: TRESUsageInTot mem=196608000K → 192000 MB
+    slurm_field 1003 mem_used_total 192000
+}
+
+@test "SLURM parser: MaxRSS with G suffix and fractional value" {
+    slurm_parse
+    # Job 1020+1 (hetjob component) step .0: MaxRSS=2.5G → 2560 MB
+    slurm_field 1020+1 mem_used 2560
+}
+
+@test "SLURM parser: array task and hetjob components get their step usage" {
+    slurm_parse
+    slurm_field 1011_4 mem_used 2
+    slurm_field 1020+0 mem_used 1024
+}
+
+@test "SLURM parser: step whose job row is missing is counted and skipped" {
+    slurm_parse
+    grep -q "1 step row(s) did not follow their job row" "$TMPDIR/slurm_err.txt"
+    [ -z "$(slurm_row 3001)" ]
+}
+
+@test "SLURM parser: '|' inside a job name is rejoined, other fields stay aligned" {
+    slurm_parse
+    slurm_field 1012 job_name "a|b"
+    slurm_field 1012 status COMPLETED
+    slurm_field 1012 cpu_time_used 50.5
+}
+
+# --- #20: TotalCPU forms ---------------------------------------------------
+
+@test "SLURM parser: TotalCPU MM:SS.mmm under a second (00:00.012)" {
+    slurm_parse
+    slurm_field 1006 cpu_time_used 0.012
+}
+
+@test "SLURM parser: TotalCPU MM:SS.mmm under an hour (38:12.417)" {
+    slurm_parse
+    slurm_field 1005 cpu_time_used 2292.417
+}
+
+@test "SLURM parser: TotalCPU HH:MM:SS (02:14:22)" {
+    slurm_parse
+    slurm_field 1001 cpu_time_used 8062.0
+}
+
+@test "SLURM parser: TotalCPU D-HH:MM:SS (1-02:30:00)" {
+    slurm_parse
+    slurm_field 1003 cpu_time_used 95400.0
+}
+
+@test "SLURM parser: TotalCPU 00:00:00 is zero, not blank" {
+    slurm_parse
+    slurm_field 1008 cpu_time_used 0.0
+}
+
+@test "SLURM parser: unparseable TotalCPU is counted and reported" {
+    sed 's/|04:58.123|/|garbage|/' "$FIXTURES/slurm/sacct_parsable2.txt" > "$TMPDIR/bad.txt"
+    slurm_parse "$TMPDIR/bad.txt"
+    slurm_field 1002 cpu_time_used ""
+    grep -q "1 TotalCPU value(s) could not be parsed" "$TMPDIR/slurm_err.txt"
+}
+
+@test "SLURM parser: INVALID TotalCPU is blank without a warning" {
+    slurm_parse
+    ! grep -q "could not be parsed" "$TMPDIR/slurm_err.txt"
+}
+
+# --- #21: field coverage ---------------------------------------------------
+
+@test "SLURM parser: coverage summary counts every exported row" {
+    slurm_parse
+    grep -q "Field coverage (19 records)" "$TMPDIR/slurm_err.txt"
+}
+
+@test "SLURM parser: coverage percentages come from all rows" {
+    slurm_parse
+    # gpu_req is set on 5 of 19 jobs (26%), mem_used on 10 of 19 (52%)
+    grep -qE "gpu_req +26% ← partial" "$TMPDIR/slurm_err.txt"
+    grep -qE "mem_used +52%$" "$TMPDIR/slurm_err.txt"
+}
+
+@test "SLURM parser: column blank on every row shows 0% and is flagged" {
+    run_python_block export_with_users.sh 1 \
+        "$FIXTURES/slurm/sacct_parsable2.txt" "$TMPDIR/slurm_out.csv" slurm test \
+        2> "$TMPDIR/slurm_err.txt"
+    # No squeue snapshot, so 'runaway' is blank on every row
+    grep -qE "runaway +0% ← empty" "$TMPDIR/slurm_err.txt"
+}
+
+@test "SLURM parser: empty sacct output writes a header and exits 0" {
+    run run_python_block export_with_users.sh 1 \
+        "$FIXTURES/slurm/sacct_empty.txt" "$TMPDIR/slurm_out.csv" slurm test
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"No jobs found in the date range (0 records)"* ]]
+    assert_csv_rows "$TMPDIR/slurm_out.csv" 0
+    head -1 "$TMPDIR/slurm_out.csv" | grep -q '^scheduler,scheduler_version,user,'
+}
+
+# --- #23: eligible time, requested walltime and GPUs, wait reason ----------
+
+@test "SLURM parser: eligible_time exported, blank when Unknown" {
+    slurm_parse
+    slurm_field 1008 eligible_time 2024-01-15T13:00:05
+    slurm_field 1009 eligible_time ""
+}
+
+@test "SLURM parser: walltime_req is TimelimitRaw minutes in seconds" {
+    slurm_parse
+    slurm_field 1001 walltime_req 14400
+}
+
+@test "SLURM parser: walltime_req blank for UNLIMITED and Partition_Limit" {
+    slurm_parse
+    slurm_field 1008 walltime_req ""
+    slurm_field 1009 walltime_req ""
+}
+
+@test "SLURM parser: gpu_req from ReqTRES for a job cancelled before start" {
+    slurm_parse
+    slurm_field 1010 gpu_req 2
+    slurm_field 1010 gpu_count ""
+}
+
+@test "SLURM parser: wait_reason exported, blank for None" {
+    slurm_parse
+    slurm_field 1008 wait_reason Priority
+    slurm_field 1009 wait_reason JobHeldUser
+    slurm_field 1001 wait_reason ""
+}
+
+@test "SLURM parser: new columns are appended after the existing ones" {
+    slurm_parse
+    head -1 "$TMPDIR/slurm_out.csv" | grep -q ',gpu_count,gpu_types,node_type,eligible_time,walltime_req,gpu_req,wait_reason,mem_used_total,runaway'
+}
+
+# --- #26: runaway jobs -----------------------------------------------------
+
+@test "SLURM parser: running job unknown to the controller is flagged" {
+    slurm_parse
+    slurm_field 2005 runaway yes
+}
+
+@test "SLURM parser: reused job ID with a different submit time is flagged" {
+    slurm_parse
+    slurm_field 2001 runaway yes
+}
+
+@test "SLURM parser: running job in the squeue snapshot is not flagged" {
+    slurm_parse
+    slurm_field 2002 runaway no
+}
+
+@test "SLURM parser: array task is matched on JobIDRaw" {
+    slurm_parse
+    slurm_field 1011_4 runaway no
+}
+
+@test "SLURM parser: job started just before the snapshot is not judged" {
+    slurm_parse
+    slurm_field 2003 runaway ""
+}
+
+@test "SLURM parser: job that ended between squeue and sacct is not flagged" {
+    slurm_parse
+    slurm_field 2004 runaway no
+    slurm_field 2004 status COMPLETED
+}
+
+@test "SLURM parser: flagged rows keep their recorded status, end and walltime" {
+    slurm_parse
+    assert_csv_rows "$TMPDIR/slurm_out.csv" 19
+    slurm_field 2005 status RUNNING
+    slurm_field 2005 end_time Unknown
+    slurm_field 2005 walltime_used 486000.0
+}
+
+@test "SLURM parser: runaway count and core-hours are reported" {
+    slurm_parse
+    # 2001: 16 CPUs x 9215990 s, 2005: 8 CPUs x 486000 s
+    grep -q "Runaway check: 2 job(s) flagged as runaway (42040.0 core-hours)" "$TMPDIR/slurm_err.txt"
+}
+
+@test "SLURM parser: without a snapshot the runaway column is blank" {
+    run_python_block export_with_users.sh 1 \
+        "$FIXTURES/slurm/sacct_parsable2.txt" "$TMPDIR/slurm_out.csv" slurm test \
+        "" 2024-01-16T00:00:00 "squeue failed or is not available" 2> "$TMPDIR/slurm_err.txt"
+    flags=$(python3 -c "
+import csv
+print(''.join(r['runaway'] for r in csv.DictReader(open('$TMPDIR/slurm_out.csv'))))")
+    [ -z "$flags" ]
+    grep -q "Runaway check: not run (squeue failed or is not available)" "$TMPDIR/slurm_err.txt"
 }
 
 # ---------------------------------------------------------------------------

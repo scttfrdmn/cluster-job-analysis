@@ -22,6 +22,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   appearance, so they no longer depend on row order (#22).
 
 ### Fixed
+- **SLURM**: `mem_used` was blank on every job, because `sacct` records
+  memory on step rows and the exporter dropped them. Step rows are now read
+  and merged into their job, keeping the largest `MaxRSS`, and output is
+  still one row per job. Input is streamed rather than loaded into memory
+  (#19).
+- **SLURM**: `cpu_time_used` was blank for any `TotalCPU` under an hour
+  with fractional seconds (`38:12.417`). Every `[D-][HH:]MM:SS[.fff]` form is
+  now parsed, and values that still can't be parsed are counted in a warning
+  (#20).
+- **SLURM**: the field coverage summary looked only at the last job, and an
+  empty date range crashed the export. Coverage now counts every row, and an
+  empty range writes a header-only CSV and exits 0 (#21).
+- **SLURM**: sacct fields are read by header name rather than position, and a
+  `|` inside a job name no longer shifts every later field.
+- **SLURM**: step rows whose job row is missing, and rows with too few
+  fields, are counted in a warning rather than skipped silently.
 - **Anonymizer**: `account`, `partition`, `queue`, `qos`, `reservation` and
   `pe_name` were passed through in the clear. They are now mapped to IDs.
   `account` is no longer skipped when a `user` column exists (#18).
@@ -38,9 +54,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (#18).
 
 ### Added
+- **SLURM**: new columns at the end of the row: `eligible_time`,
+  `walltime_req` (seconds), `gpu_req` (from `ReqTRES`, so GPU demand of
+  jobs that never started is kept), `wait_reason` and `mem_used_total`
+  (memory summed over a step's tasks, from `TRESUsageInTot`) (#23).
+- **SLURM**: `runaway` column flags jobs that accounting still shows as
+  running but the controller no longer knows. It uses a read-only `squeue`
+  snapshot matched on raw job ID and submit time, and never calls
+  `sacctmgr`. Flagged rows are not changed. The export prints their count
+  and core-hours (#26).
 - **Anonymizer**: `--yes` to continue past data-check warnings in
   non-interactive runs, which previously stopped them.
 - `tests/test_anonymize.bats`: 26 tests covering #18 and #22.
+- SLURM fixture rewritten to match real `sacct` output: memory on step
+  rows, all `TotalCPU` forms, pending, held, cancelled, array, hetjob and
+  runaway jobs, plus an empty export. Adds 35 parser tests and 6 integration
+  tests.
 
 ## [1.2.6] - 2026-05-29
 

@@ -201,7 +201,7 @@ mock_condor_history() {
 @test "VERBOSE+DEBUG: SLURM output CSV is still correct" {
     VERBOSE=1 DEBUG=1 run_block_capture_stderr export_with_users.sh 1 \
         "$FIXTURES/slurm/sacct_parsable2.txt" "$TEST_DIR/out.csv" slurm test
-    assert_csv_rows "$TEST_DIR/out.csv" 7
+    assert_csv_rows "$TEST_DIR/out.csv" 19
     assert_csv_field "$TEST_DIR/out.csv" 1 user alice
 }
 
