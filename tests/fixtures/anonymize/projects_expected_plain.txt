@@ -1,0 +1,7 @@
+user,group,account,partition,job_id,job_name,cpus_req,submit_time,status
+user_0001,group_0002,account_0002,partition_0001,1001,,4,2026-01-05T10:00:00,COMPLETED
+user_0002,group_0002,account_0001,partition_0001,1002,,8,2026-01-05T11:00:00,COMPLETED
+user_0003,group_0001,account_0003,partition_0002,1003,,16,2026-01-06T09:00:00,FAILED
+user_0004,group_0003,account_0004,partition_0001,1004,,1,2026-01-06T10:00:00,COMPLETED
+user_0005,group_0002,account_0002,partition_0001,1005,,4,2026-01-07T08:00:00,COMPLETED
+user_0006,group_0001,,partition_0001,1006,,2,2026-01-07T09:00:00,CANCELLED

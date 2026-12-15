@@ -1,0 +1,31 @@
+{
+  "format": "scheduler-job-export-anonymization-mapping",
+  "hmac_key": "8b78860e67789f9ace0117fd0b905c25222090cecfbd03067bbd1911c2f7a085",
+  "maps": {
+    "account": {
+      "proj8812345_cds": "account_0001",
+      "proj8812345_general": "account_0002",
+      "proj8867890_main": "account_0003",
+      "staff_ops": "account_0004"
+    },
+    "group": {
+      "bio": "group_0001",
+      "chem": "group_0002",
+      "ops": "group_0003"
+    },
+    "partition": {
+      "compute": "partition_0001",
+      "gpu": "partition_0002"
+    },
+    "user": {
+      "alice": "user_0001",
+      "bob": "user_0002",
+      "carol": "user_0003",
+      "dave": "user_0004",
+      "erin": "user_0005",
+      "frank": "user_0006"
+    }
+  },
+  "notice": "CONFIDENTIAL - this file reverses the anonymization. Keep it private (chmod 600).",
+  "version": 2
+}

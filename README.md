@@ -416,7 +416,8 @@ user_0002,group_0002,account_0001,partition_0001,node_0001,32
 ### Stable IDs across files
 
 New names get the next free number, in sorted order, so IDs never depend on row
-order. To join anonymized files (jobs and cluster config, or several export
+order (with `--project-pattern` they are numbered in random order instead; see
+below). To join anonymized files (jobs and cluster config, or several export
 periods), **pass the same mapping file to every run**. Its IDs are reused, so the
 same user, account or host gets the same ID in every file.
 
@@ -425,6 +426,47 @@ text and can't be reused: the script refuses them rather than overwrite them.
 
 **⚠️ Keep the mapping file private!** It reverses the anonymization, and it
 holds the key used by `--job-names hash`.
+
+### Linking accounts to projects
+
+Some sites give one project several accounts and put the project number in the
+account name, such as `proj123_general` and `proj123_cds`. Each account gets
+its own ID, which hides that they belong together. `--project-pattern` adds a
+`project` column at the end that links them:
+
+```bash
+./anonymize_cluster_data.sh --project-pattern 'proj([0-9]+)' jobs.csv jobs_anon.csv mapping.txt
+```
+
+```csv
+user,group,account,partition,job_id,project
+user_0001,group_0001,account_0002,partition_0001,1001,project_0001
+user_0002,group_0001,account_0001,partition_0001,1002,project_0001
+user_0003,group_0002,account_0003,partition_0002,1003,project_0002
+user_0004,group_0003,account_0004,partition_0001,1004,
+```
+
+- The pattern is searched for in each real account name. It needs exactly one
+  capture group, which holds the project number.
+- Accounts that don't match get a blank `project`. The script reports how many
+  accounts didn't match, never which.
+- Project IDs are stored in the mapping file, so they stay the same across
+  files and export periods. Use the same pattern on every run that shares a
+  mapping file.
+- With `--project-pattern`, every new ID (project, account, group, user and so
+  on) is numbered in random order rather than sorted order. In sorted order,
+  the first account or group ID of each project would follow the order of the
+  real project numbers wherever a name holds one. IDs already in a reused
+  mapping file keep their numbers; start a new mapping file to get random
+  numbering throughout.
+- Real account names and project numbers are written only to the mapping file.
+  The pattern isn't printed or logged, since it can describe a site's naming
+  scheme.
+- The script stops before writing anything if the pattern is invalid or has
+  more or fewer than one capture group, if the input has no `account` column,
+  or if it already has a `project` column.
+
+Without `--project-pattern`, the output is the same as before.
 
 ### Complete Workflow
 

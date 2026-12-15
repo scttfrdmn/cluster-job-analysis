@@ -13,6 +13,8 @@
 #   and export periods.
 # - Host lists such as node[001-004,007] are expanded and each host is mapped,
 #   so a host gets the same ID whether it appears alone or in a list.
+# - With --project-pattern, a project column links accounts whose names hold
+#   the same project number (proj123_general, proj123_cds).
 #
 # Usage: ./anonymize_cluster_data.sh [options] input.csv output.csv [mapping_file]
 #
@@ -63,6 +65,19 @@ Options:
                        hash  replace with a keyed per-user hash (job_<hex>),
                              so repeated runs of one job can still be linked
                        keep  pass job names through unchanged (not anonymized)
+  --project-pattern REGEX
+                     Add a 'project' column at the end, linking accounts that
+                     belong to one project. REGEX is searched for in each real
+                     account name and needs exactly one capture group, which
+                     holds the project number. For accounts proj123_general
+                     and proj123_cds, 'proj([0-9]+)' gives both the same
+                     project_0001 ID. Accounts that don't match get a blank
+                     project. Project IDs are kept in the mapping file. With
+                     this option, all new IDs (users, accounts, groups, ...)
+                     are numbered in random order rather than sorted order,
+                     so they don't reveal the order of the real project
+                     numbers. Use the same pattern on every run that shares
+                     a mapping file.
   --yes, -y          Continue without asking if the data check finds problems
   --help, -h         Show this help
 
@@ -75,6 +90,7 @@ Columns anonymized (matched by header name, case-insensitive):
   hostname, nodename, nodelist,
   host, node, exec_host          -> node_0001, ... (host lists are expanded)
   job_name, jobname              -> blank (see --job-names)
+  (added with --project-pattern) -> project column: project_0001, ...
 
 Columns known not to identify anyone (times, counts, states) pass through.
 Any other column also passes through unchanged and is reported as
@@ -83,6 +99,7 @@ unreviewed; check it before sharing the output.
 Example:
   $0 jobs_jan.csv jobs_jan_anon.csv mappings.txt
   $0 jobs_feb.csv jobs_feb_anon.csv mappings.txt   # same IDs as January
+  $0 --project-pattern 'proj([0-9]+)' jobs_jan.csv jobs_jan_anon.csv mappings.txt
 
 Security Notes:
   - The mapping file allows de-anonymization. Keep it SECURE and RESTRICTED.
@@ -101,6 +118,7 @@ import hashlib
 import hmac
 import json
 import os
+import random
 import re
 import secrets
 import sys
@@ -129,7 +147,13 @@ PREFIXES = {
     'user': 'user', 'group': 'group', 'account': 'account',
     'partition': 'partition', 'queue': 'queue', 'qos': 'qos',
     'reservation': 'reservation', 'pe': 'pe', 'node': 'node',
+    'project': 'project',
 }
+
+# --project-pattern: the pattern comes in this environment variable rather than
+# on the command line, so it isn't shown to other users in the process list.
+PROJECT_PATTERN_ENV = 'ANON_PROJECT_PATTERN'
+PROJECT_COLUMN = 'project'
 
 # Categories whose cells can hold a comma-separated list (for example the
 # partitions a pending SLURM job was submitted to).
@@ -374,11 +398,18 @@ def write_mapping(path, data):
         raise
 
 
-def assign_ids(category_map, category, names):
-    """Give each new name the next free ID, in sorted order. Returns the count."""
+def assign_ids(category_map, category, names, shuffle=False):
+    """Give each new name the next free ID. Returns the count.
+
+    New names are numbered in sorted order, so the IDs don't depend on row
+    order. With shuffle, they are numbered in random order instead, for names
+    whose sorted order would itself tell something (real project numbers).
+    """
     used = [int(m.group(1)) for m in (ID_PATTERN.match(v) for v in category_map.values()) if m]
     next_id = max(used, default=0) + 1
     new_names = sorted(n for n in names if n not in category_map)
+    if shuffle:
+        random.SystemRandom().shuffle(new_names)
     for name in new_names:
         category_map[name] = f"{PREFIXES[category]}_{next_id:04d}"
         next_id += 1
@@ -389,6 +420,50 @@ def hash_job_name(key_hex, user, name):
     message = (user + '\0' + name).encode('utf-8')
     digest = hmac.new(bytes.fromhex(key_hex), message, hashlib.sha256).hexdigest()
     return 'job_' + digest[:16]
+
+
+# ---------------------------------------------------------------------------
+# Projects (--project-pattern)
+# ---------------------------------------------------------------------------
+# Error messages here never include the pattern, account names or captured
+# text: the pattern can describe a site's naming scheme.
+
+def project_pattern():
+    """Return the compiled --project-pattern, or None if it wasn't given."""
+    if PROJECT_PATTERN_ENV not in os.environ:
+        return None
+    try:
+        pattern = re.compile(os.environ[PROJECT_PATTERN_ENV])
+    except re.error as exc:
+        where = f" (error at position {exc.pos})" if exc.pos is not None else ''
+        raise AnonymizerError(
+            f"--project-pattern is not a valid regular expression{where}.") from None
+    if pattern.groups != 1:
+        raise AnonymizerError(
+            "--project-pattern needs exactly one capture group, such as "
+            f"'proj([0-9]+)'; it has {pattern.groups}.")
+    return pattern
+
+
+def project_account_index(header):
+    """Return the index of the account column the project is read from."""
+    if any(name.strip().lower() == PROJECT_COLUMN for name in header):
+        raise AnonymizerError(
+            f"The input already has a '{PROJECT_COLUMN}' column, which "
+            "--project-pattern would overwrite. Rename or remove it first.")
+    for idx, name in enumerate(header):
+        if ID_COLUMNS.get(name.strip().lower()) == 'account':
+            return idx
+    raise AnonymizerError(
+        "--project-pattern needs an 'account' column in the input, and there is none.")
+
+
+def project_number(pattern, account):
+    """Return the text the pattern captures from an account name, or None."""
+    match = pattern.search(account)
+    if not match or not match.group(1):
+        return None
+    return match.group(1)
 
 
 # ---------------------------------------------------------------------------
@@ -403,6 +478,8 @@ def check(input_path):
         if not header:
             raise AnonymizerError('Input file is empty.')
         columns = classify(header)
+        if project_pattern() is not None:
+            project_account_index(header)
         sample = list(islice(reader, SAMPLE_ROWS))
 
     id_columns = [c for c in columns if c[2] == 'id']
@@ -439,6 +516,7 @@ def check(input_path):
 
 
 def run(input_path, output_path, mapping_path, job_names_mode):
+    pattern = project_pattern()
     mapping = load_mapping(mapping_path)
     maps = mapping['maps']
 
@@ -450,8 +528,10 @@ def run(input_path, output_path, mapping_path, job_names_mode):
         if not header:
             raise AnonymizerError('Input file is empty.')
         columns = classify(header)
+        account_idx = project_account_index(header) if pattern else None
         id_columns = [c for c in columns if c[2] == 'id']
         seen = {category: set() for _i, _n, _k, category in id_columns}
+        accounts = set()
 
         def collector(category):
             def collect(name):
@@ -463,10 +543,30 @@ def run(input_path, output_path, mapping_path, job_names_mode):
         for row in reader:
             for idx, _name, _kind, category in id_columns:
                 rewrite(category, cell(row, idx), collectors[category])
+            if pattern:
+                accounts.add(cell(row, account_idx))
 
+    # With --project-pattern, every new ID is numbered in random order. In
+    # sorted order, the first account (or group) ID of each project would
+    # follow the order of the real project numbers wherever a name holds one,
+    # and the project column links those IDs to their project.
     new_counts = {}
     for category, names in seen.items():
-        new_counts[category] = assign_ids(maps.setdefault(category, {}), category, names)
+        new_counts[category] = assign_ids(maps.setdefault(category, {}), category, names,
+                                          shuffle=pattern is not None)
+
+    # Project of each real account name, from the text the pattern captures.
+    # Accounts that don't match have no project and get a blank cell.
+    account_project = {}
+    if pattern:
+        accounts.discard('')
+        for account in accounts:
+            number = project_number(pattern, account)
+            if number is not None:
+                account_project[account] = number
+        new_counts['project'] = assign_ids(
+            maps.setdefault('project', {}), 'project',
+            set(account_project.values()), shuffle=True)
 
     user_idx = next((c[0] for c in id_columns if c[3] == 'user'), None)
     jobname_idxs = [c[0] for c in columns if c[2] == 'jobname']
@@ -477,9 +577,15 @@ def run(input_path, output_path, mapping_path, job_names_mode):
             open(output_path, 'w', newline='', encoding='utf-8') as out:
         reader = csv.reader(fh)
         writer = csv.writer(out)
-        writer.writerow(next(reader))
+        header = next(reader)
+        writer.writerow(header + [PROJECT_COLUMN] if pattern else header)
         for row in reader:
             original_user = cell(row, user_idx) if user_idx is not None else ''
+            if pattern:
+                number = account_project.get(cell(row, account_idx))
+                project_id = maps['project'][number] if number is not None else ''
+                # Short rows are padded so the project lands in its own column.
+                row.extend([''] * (len(header) - len(row)))
             for idx, _name, _kind, category in id_columns:
                 if idx < len(row):
                     row[idx] = rewrite(category, row[idx], maps[category].__getitem__)
@@ -490,6 +596,8 @@ def run(input_path, output_path, mapping_path, job_names_mode):
                     row[idx] = hash_job_name(mapping['hmac_key'], original_user, row[idx])
                 else:
                     row[idx] = ''
+            if pattern:
+                row.append(project_id)
             writer.writerow(row)
             rows += 1
 
@@ -516,13 +624,23 @@ def run(input_path, output_path, mapping_path, job_names_mode):
             action = 'PASSED THROUGH UNCHANGED - not reviewed'
             passed_through.append(name)
         print(f"  {name:25s} {action}")
+    if pattern:
+        print(f"  {PROJECT_COLUMN:25s} added: project_NNNN IDs from the account names")
 
     print('')
     print(f"Rows written: {rows}")
-    for category in sorted(seen):
+    for category in sorted(new_counts):
         print(f"  {category:12s} {len(maps[category]):6d} IDs in mapping "
               f"({new_counts[category]} new)")
     print('')
+    if pattern:
+        unmatched = len(accounts) - len(account_project)
+        print(f"Projects: {len(set(account_project.values()))} in this file, from "
+              f"{len(account_project)} of {len(accounts)} accounts")
+        if unmatched:
+            print(f"WARNING: {unmatched} of {len(accounts)} accounts did not match "
+                  "--project-pattern; their rows have a blank project.")
+        print('')
     if passed_through:
         print('WARNING: these columns were passed through unchanged and may contain '
               f"identifying data: {', '.join(passed_through)}")
@@ -566,6 +684,9 @@ PYTHON_EOF
 JOB_NAMES_MODE="drop"
 ASSUME_YES=0
 POSITIONAL=()
+# The Python reads --project-pattern from this variable. Clear any value
+# inherited from the environment, so only the option can set it.
+unset ANON_PROJECT_PATTERN
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -579,6 +700,20 @@ while [[ $# -gt 0 ]]; do
             ;;
         --job-names=*)
             JOB_NAMES_MODE="${1#*=}"
+            shift
+            ;;
+        --project-pattern)
+            if [[ $# -lt 2 ]]; then
+                say_error "--project-pattern needs a regular expression, such as 'proj([0-9]+)'"
+                usage 1
+            fi
+            # Exported, not passed as an argument: see PROJECT_PATTERN_ENV.
+            # Never echoed or logged, since it can describe a site's naming.
+            export ANON_PROJECT_PATTERN="$2"
+            shift 2
+            ;;
+        --project-pattern=*)
+            export ANON_PROJECT_PATTERN="${1#*=}"
             shift
             ;;
         --yes|-y)

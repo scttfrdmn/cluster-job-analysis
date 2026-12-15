@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Anonymizer**: `--project-pattern REGEX` adds a `project` column that links
+  accounts holding the same project number in their name, for example
+  `proj123_general` and `proj123_cds`. Project IDs are kept in the mapping
+  file, so they match across files and periods. With the option, all new
+  IDs (projects, accounts, groups, users and so on) are numbered in random
+  order, so they don't follow the order of the real project numbers. Accounts
+  that don't match get a blank project. Real account
+  names, project numbers and the pattern aren't printed or logged. Without the
+  option the output is unchanged, and v1.3.0 mapping files still load (#36).
+
 ### Fixed
 - **Anonymizer**: the default SLURM partition, which `sinfo` writes with a
   trailing `*` in cluster config files (`compute*`), gets the same ID as in
