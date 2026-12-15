@@ -193,6 +193,7 @@ Temporary files are created with secure permissions (0600) using `mktemp`. This 
   - `pe_name` → `pe_NNNN`
   - `hostname`, `nodename`, `nodelist`, `host`, `node`, `exec_host` → `node_NNNN` (host lists expanded, each host mapped)
 - Blanks `job_name` / `jobname` by default. `--job-names hash` writes an HMAC-SHA256 of user and job name, keyed by a secret stored in the mapping file. `--job-names keep` passes job names through
+- `--project-pattern` adds a `project` column (`project_NNNN`) derived from the real account name. Project numbers are kept only in the mapping file, new project IDs are numbered in random order, and the pattern itself is never printed or logged
 - Passes through known non-identifying columns (times, counts, states, hardware). Every other column is reported as unreviewed, and the "can be shared" message is withheld while any column passes through unreviewed
 - Never prints real names to the terminal
 - IDs are sequential, not hashes of the name, so they can't be reversed by guessing names. The mapping file is JSON, written atomically with permissions 600, and reused on later runs so IDs stay consistent across files

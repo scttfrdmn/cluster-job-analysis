@@ -288,3 +288,188 @@ assert d['maps']['user']['alice'] == 'user_0001'
     run anon in.csv out.csv map.txt
     [ "$status" -ne 0 ]
 }
+
+# ---------------------------------------------------------------------------
+# #36: --project-pattern
+# ---------------------------------------------------------------------------
+# projects.txt: proj8812345_general and proj8812345_cds share a project,
+# proj8867890_main has its own, staff_ops has none and one row has no account.
+
+PROJECT_PATTERN='proj([0-9]+)'
+
+# Read one CSV column into the array "col", keeping blank cells (bats'
+# $lines drops them).
+read_column() {
+    local value
+    col=()
+    while IFS= read -r value; do
+        col+=("${value}")
+    done < <(csv_column "$1" "$2")
+}
+
+@test "project: accounts from one project share an ID, other projects don't" {
+    run anon --project-pattern "$PROJECT_PATTERN" "$ANON_FIXTURES/projects.txt" out.csv map.txt
+    [ "$status" -eq 0 ]
+    [ "$(head -1 out.csv | tr -d '\r')" = "user,group,account,partition,job_id,job_name,cpus_req,submit_time,status,project" ]
+    read_column out.csv project
+    [ "${#col[@]}" -eq 6 ]
+    [[ "${col[0]}" =~ ^project_[0-9]{4}$ ]]
+    [ "${col[1]}" = "${col[0]}" ]   # proj8812345_cds
+    [ "${col[4]}" = "${col[0]}" ]   # proj8812345_general again
+    [[ "${col[2]}" =~ ^project_[0-9]{4}$ ]]
+    [ "${col[2]}" != "${col[0]}" ]  # proj8867890_main
+    # The two accounts of one project still get different account IDs.
+    read_column out.csv account
+    [ "${col[0]}" != "${col[1]}" ]
+}
+
+@test "project: --project-pattern=REGEX form works" {
+    run anon "--project-pattern=$PROJECT_PATTERN" "$ANON_FIXTURES/projects.txt" out.csv map.txt
+    [ "$status" -eq 0 ]
+    [ "$(csv_column out.csv project | sort -u | grep -c '^project_')" -eq 2 ]
+}
+
+@test "project: IDs are kept on a second run and new projects are added" {
+    anon --project-pattern "$PROJECT_PATTERN" "$ANON_FIXTURES/projects.txt" jan.csv map.txt >/dev/null
+    run anon --project-pattern "$PROJECT_PATTERN" "$ANON_FIXTURES/projects_more.txt" feb.csv map.txt
+    [ "$status" -eq 0 ]
+    jan_cds=$(csv_column jan.csv project | sed -n 2p)
+    jan_main=$(csv_column jan.csv project | sed -n 3p)
+    run csv_column feb.csv project
+    [ "${lines[0]}" = "${jan_cds}" ]
+    [ "${lines[2]}" = "${jan_main}" ]
+    [ "${lines[1]}" = "project_0003" ]  # proj8899001: new, after the two existing
+    python3 -c 'import json,sys; assert len(json.load(open(sys.argv[1]))["maps"]["project"]) == 3' map.txt
+}
+
+@test "project: an account that doesn't match gets a blank project and is counted" {
+    run anon --project-pattern "$PROJECT_PATTERN" "$ANON_FIXTURES/projects.txt" out.csv map.txt
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"1 of 4 accounts did not match --project-pattern"* ]]
+    [[ "$output" == *"Projects: 2 in this file, from 3 of 4 accounts"* ]]
+    read_column out.csv project
+    [ "${#col[@]}" -eq 6 ]
+    [ -z "${col[3]}" ]   # staff_ops
+    [ -z "${col[5]}" ]   # no account
+}
+
+@test "project: new project IDs are numbered in random order" {
+    printf 'user,account\n' > in.csv
+    for n in 1 2 3 4 5 6 7 8; do printf 'u%s,proj100000%s_a\n' "$n" "$n" >> in.csv; done
+    sorted_runs=0
+    for attempt in 1 2; do
+        rm -f out.csv map.txt
+        anon --project-pattern "$PROJECT_PATTERN" in.csv out.csv map.txt >/dev/null
+        # 1 when the IDs follow the order of the real project numbers. With 8
+        # projects that happens by chance once in 40,320 runs.
+        result=$(python3 -c '
+import json, sys
+m = json.load(open(sys.argv[1]))["maps"]["project"]
+ids = [m[k] for k in sorted(m)]
+assert sorted(ids) == ["project_%04d" % i for i in range(1, 9)], ids
+print(1 if ids == sorted(ids) else 0)' map.txt)
+        sorted_runs=$((sorted_runs + result))
+    done
+    [ "${sorted_runs}" -lt 2 ]
+}
+
+@test "project: real names, numbers and the pattern stay out of output, stdout, stderr and log" {
+    anon --project-pattern "$PROJECT_PATTERN" "$ANON_FIXTURES/projects.txt" out.csv map.txt \
+        > stdout.txt 2> stderr.txt
+    anon --project-pattern "$PROJECT_PATTERN" "$ANON_FIXTURES/projects_more.txt" out2.csv map.txt \
+        >> stdout.txt 2>> stderr.txt
+    [ -s "$SECURITY_LOG" ]
+    for f in out.csv out2.csv stdout.txt stderr.txt "$SECURITY_LOG"; do
+        for s in proj8812345_general proj8812345_cds proj8867890_main proj8899001_sim \
+                 staff_ops 8812345 8867890 8899001 _general _cds _main _sim \
+                 "$PROJECT_PATTERN" '[0-9]+'; do
+            if grep -qF -- "$s" "$f"; then
+                echo "found '$s' in $f" >&2
+                return 1
+            fi
+        done
+    done
+    # Only the mapping file holds them.
+    grep -qF '"8812345"' map.txt
+}
+
+@test "project: without the option the output is unchanged" {
+    # projects_expected_plain.txt and map_v1_3_0.txt were made from
+    # projects.txt by the anonymizer before --project-pattern existed.
+    ANON_PROJECT_PATTERN="$PROJECT_PATTERN" anon "$ANON_FIXTURES/projects.txt" out.csv map.txt >/dev/null
+    cmp out.csv "$ANON_FIXTURES/projects_expected_plain.txt"
+    python3 - map.txt "$ANON_FIXTURES/map_v1_3_0.txt" << 'PYEOF'
+import json, sys
+new, old = (json.load(open(p)) for p in sys.argv[1:])
+assert new["maps"] == old["maps"], new["maps"]
+assert "project" not in new["maps"]
+PYEOF
+}
+
+@test "project: without the option an existing project column passes through" {
+    printf 'user,account,project\nalice,proj8812345_general,chem\n' > in.csv
+    run anon in.csv out.csv map.txt
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"not reviewed"* ]]
+    [ "$(csv_column out.csv project)" = "chem" ]
+}
+
+@test "project: short rows get the project in its own column" {
+    printf 'user,account,job_id\nalice,proj8812345_general\n' > in.csv
+    run anon --project-pattern "$PROJECT_PATTERN" in.csv out.csv map.txt
+    [ "$status" -eq 0 ]
+    [ "$(sed -n 2p out.csv | tr -d '\r')" = "user_0001,account_0001,,project_0001" ]
+}
+
+@test "project: each error exits non-zero and writes nothing" {
+    local pattern
+    printf 'user,job_id\nalice,1\n' > no_account.csv
+    printf 'user,account,project\nalice,proj8812345_general,x\n' > has_project.csv
+    check_error() {
+        # $1 = expected message, $2 = input file, $3... = options
+        local expected="$1" input="$2"
+        shift 2
+        rm -f out.csv map.txt
+        run anon "$@" "$input" out.csv map.txt
+        echo "$* -> $status: $output"
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"$expected"* ]]
+        [ ! -e out.csv ]
+        [ ! -e map.txt ]
+    }
+    input="$ANON_FIXTURES/projects.txt"
+    for pattern in 'proj([0-9]+' 'proj(?<x)'; do
+        check_error "is not a valid regular expression" "$input" --project-pattern "$pattern"
+        [[ "$output" != *"$pattern"* ]]
+    done
+    for pattern in 'proj[0-9]+' '(proj)([0-9]+)' ''; do
+        check_error "needs exactly one capture group" "$input" --project-pattern "$pattern"
+    done
+    check_error "needs an 'account' column" no_account.csv --project-pattern "$PROJECT_PATTERN"
+    check_error "already has a 'project' column" has_project.csv --project-pattern "$PROJECT_PATTERN"
+    # The option as the last argument, with no value after it.
+    rm -f out.csv map.txt
+    run anon "$input" out.csv map.txt --project-pattern
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"needs a regular expression"* ]]
+    [ ! -e out.csv ]
+    [ ! -e map.txt ]
+}
+
+@test "project: a v1.3.0 mapping file loads and keeps its IDs" {
+    cp "$ANON_FIXTURES/map_v1_3_0.txt" map.txt
+    run anon --project-pattern "$PROJECT_PATTERN" "$ANON_FIXTURES/projects_more.txt" out.csv map.txt
+    [ "$status" -eq 0 ]
+    python3 - map.txt "$ANON_FIXTURES/map_v1_3_0.txt" << 'PYEOF'
+import json, sys
+new, old = (json.load(open(p)) for p in sys.argv[1:])
+assert new["hmac_key"] == old["hmac_key"]
+for category, names in old["maps"].items():
+    for name, anon_id in names.items():
+        assert new["maps"][category][name] == anon_id, (category, anon_id)
+assert new["maps"]["account"]["proj8899001_sim"] == "account_0005"
+assert sorted(new["maps"]["project"].values()) == ["project_0001", "project_0002", "project_0003"]
+PYEOF
+    # bob's account was account_0001 in the v1.3.0 mapping.
+    [ "$(csv_column out.csv account | head -1)" = "account_0001" ]
+}

@@ -52,7 +52,7 @@ bats tests/
 |---|---|
 | `tests/test_parsers.bats` | Each exporter's parser, run on fixture output in `tests/fixtures/` |
 | `tests/test_integration.bats` | Each export script end to end, with mocked scheduler commands |
-| `tests/test_anonymize.bats` | Anonymizer: which columns are anonymized, ID stability across files and row orders, host list expansion, job name modes, mapping file format and permissions |
+| `tests/test_anonymize.bats` | Anonymizer: which columns are anonymized, ID stability across files and row orders, host list expansion, job name modes, mapping file format and permissions, `--project-pattern` project column |
 | `tests/test_debug_modes.bats` | `VERBOSE=1`, `DEBUG=1` and the field coverage summary |
 | `tests/test_validation.bats` | `validation.sh` date, path and injection checks |
 

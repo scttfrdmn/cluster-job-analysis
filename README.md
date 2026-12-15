@@ -426,6 +426,45 @@ text and can't be reused: the script refuses them rather than overwrite them.
 **⚠️ Keep the mapping file private!** It reverses the anonymization, and it
 holds the key used by `--job-names hash`.
 
+### Linking accounts to projects
+
+Some sites give one project several accounts and put the project number in the
+account name, such as `proj123_general` and `proj123_cds`. Each account gets
+its own ID, which hides that they belong together. `--project-pattern` adds a
+`project` column at the end that links them:
+
+```bash
+./anonymize_cluster_data.sh --project-pattern 'proj([0-9]+)' jobs.csv jobs_anon.csv mapping.txt
+```
+
+```csv
+user,group,account,partition,job_id,project
+user_0001,group_0001,account_0002,partition_0001,1001,project_0001
+user_0002,group_0001,account_0001,partition_0001,1002,project_0001
+user_0003,group_0002,account_0003,partition_0002,1003,project_0002
+user_0004,group_0003,account_0004,partition_0001,1004,
+```
+
+- The pattern is searched for in each real account name. It needs exactly one
+  capture group, which holds the project number.
+- Accounts that don't match get a blank `project`. The script reports how many
+  accounts didn't match, never which.
+- Project IDs are stored in the mapping file, so they stay the same across
+  files and export periods. Use the same pattern on every run that shares a
+  mapping file.
+- New project IDs are numbered in random order, so they don't follow the order
+  of the real project numbers. Account IDs are still numbered in sorted order
+  of the real account names, so where the project number leads the account
+  name, the order of account IDs can still show the order of projects.
+- Real account names and project numbers are written only to the mapping file.
+  The pattern isn't printed or logged, since it can describe a site's naming
+  scheme.
+- The script stops before writing anything if the pattern is invalid or has
+  more or fewer than one capture group, if the input has no `account` column,
+  or if it already has a `project` column.
+
+Without `--project-pattern`, the output is the same as before.
+
 ### Complete Workflow
 
 ```bash
