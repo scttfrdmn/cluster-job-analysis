@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-15
+
+Adds project grouping to the anonymizer and fixes bugs found after 1.3.0.
+One output change for CSV readers: `mem_used` from `export_uge_data.sh` is now
+a number of MB, where it used to be the raw `qacct` text (`52.000G`).
+
 ### Added
 - **Anonymizer**: `--project-pattern REGEX` adds a `project` column that links
   accounts holding the same project number in their name, for example
@@ -30,10 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   trailing `*` in cluster config files (`compute*`), gets the same ID as in
   job files (`compute`). The `*` is kept: `partition_0001*` (#35).
 - **Date checks (all schedulers)**: months and days `08` and `09` no longer
-  print `value too great for base`. The export itself was not affected.
+  print `value too great for base`. The export itself was not affected (#33).
 - **Anonymizer**: the SLURM `runaway` column (yes, no or blank) is on the
   list of reviewed columns, so it no longer triggers the warning that it may
-  contain identifying data.
+  contain identifying data (#33).
 - **Lint**: `./lint_python.sh` failed on every run. `pyproject.toml` set
   `target-version = "py36"`, which current ruff rejects. The extractor only
   matched `python3 << 'PYTHON_EOF'`, so it skipped the 16 blocks written as
@@ -464,6 +470,7 @@ exports.
 
 ## Version History
 
+- **[1.4.0]** - 2026-12-15 - Anonymizer project grouping, UGE memory in MB, lint fixed
 - **[1.3.0]** - 2026-12-14 - Full anonymization, SLURM step usage and runaway flag, no made-up values
 - **[1.2.6]** - 2026-05-29 - PBS integration test, bats in CI, shellcheck autofix
 - **[1.2.5]** - 2026-05-19 - VERBOSE/DEBUG diagnostic modes, field coverage summary
