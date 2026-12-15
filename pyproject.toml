@@ -1,6 +1,6 @@
 [project]
 name = "scheduler-data-export"
-version = "1.0.0"
+version = "1.3.0"
 description = "HPC scheduler data export scripts"
 requires-python = ">=3.6"
 

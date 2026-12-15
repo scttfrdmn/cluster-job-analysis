@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
+Data-correctness and anonymization release. Several CSV columns change
+meaning or format; see "Changed" before upgrading anything that reads the
+exports.
+
 ### Changed (breaking for CSV readers)
 - **All exporters**: values the scheduler didn't report are now blank.
   Previously several exporters wrote `1` (CPUs, nodes) or `unknown`
@@ -415,6 +421,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Version History
 
+- **[1.3.0]** - 2026-12-14 - Full anonymization, SLURM step usage and runaway flag, no made-up values
+- **[1.2.6]** - 2026-05-29 - PBS integration test, bats in CI, shellcheck autofix
+- **[1.2.5]** - 2026-05-19 - VERBOSE/DEBUG diagnostic modes, field coverage summary
+- **[1.2.4]** - 2026-05-19 - LSF graceful empty-column warnings
+- **[1.2.3]** - 2026-05-19 - Bash 4.x portability, LSF 9.x compatibility, bats test suite
 - **[1.2.2]** - 2026-02-19 - Fix UGE mem_used and HTCondor cumulative resource usage
 - **[1.2.1]** - 2026-02-19 - Fix SLURM duplicate rows from sacct step records
 - **[1.2.0]** - 2026-02-13 - Multi-scheduler enhancements (PBS, LSF, UGE, HTCondor)
