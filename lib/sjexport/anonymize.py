@@ -63,6 +63,7 @@ SAFE_COLUMNS = {
     'exit_status', 'status', 'state', 'state_simplified', 'wait_reason',
     'runaway',
     'cpu_time_used', 'walltime_used', 'walltime_req', 'priority',
+    'gpu_util_max', 'gpu_mem_max_mb',
     'memory', 'memory_mb', 'mem_total', 'mem_total_mb', 'max_jobs',
     'max_slots', 'num_proc', 'ncores', 'ncpus', 'nthreads', 'load_avg',
     'model', 'type', 'arch', 'gres', 'cpuallocation',

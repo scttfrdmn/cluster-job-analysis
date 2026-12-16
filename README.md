@@ -227,7 +227,7 @@ How each scheduler selects the jobs that ended in the range:
 ./export_with_users.sh $(date -d '90 days ago' '+%Y-%m-%d') $(date '+%Y-%m-%d')
 ```
 
-**Output:** `slurm_jobs_with_users_YYYYMMDD.csv` (34 columns), `slurm_cluster_config.csv`
+**Output:** `slurm_jobs_with_users_YYYYMMDD.csv` (36 columns), `slurm_cluster_config.csv`
 
 **SLURM-only columns** (at the end of the row, after the standard columns):
 
@@ -240,6 +240,8 @@ How each scheduler selects the jobs that ended in the range:
 | `mem_used_total` | `TRESUsageInTot` | Largest per-step memory total across all tasks (MB) |
 | `runaway` | `sacct` vs `squeue` | `yes`, `no` or blank; see [Runaway jobs](#runaway-jobs) |
 | `mem_req_basis` | `ReqMem` suffix and Slurm version | `per_node`, `per_cpu`, `job` or blank. `mem_req` is the value without its suffix |
+| `gpu_util_max` | `TRESUsageInMax` `gres/gpuutil` | Peak GPU utilization, percent, as Slurm recorded it; see [GPU usage](#gpu-usage) |
+| `gpu_mem_max_mb` | `TRESUsageInMax` `gres/gpumem` | Peak GPU memory used (MB); see [GPU usage](#gpu-usage) |
 
 **Memory and CPU time:**
 
@@ -262,6 +264,29 @@ How each scheduler selects the jobs that ended in the range:
 dependency or begin time. It still includes waits caused by limits that `Eligible`
 doesn't track, such as array throttles (`%N`) and per-user or per-account limits.
 Check `wait_reason` for those.
+
+#### GPU usage
+
+`gpu_count` says how many GPUs a job held; `gpu_util_max` and `gpu_mem_max_mb`
+say whether they did any work. Both are the largest value on any of the job's
+steps, from `TRESUsageInMax`: the peak of the busiest task.
+
+- **They need Slurm 23.02 or later** with `gres/gpu` in `AccountingStorageTRES`,
+  and a GPU plugin that records usage: `gpu/nvml` (NVIDIA) or `gpu/rsmi` (AMD).
+  `gpu/oneapi`, `gpu/generic`, MIG devices and
+  `JobAcctGatherParams=DisableGPUAcct` record nothing. Values from before
+  23.02.6 are unreliable.
+- **Blank means not recorded; 0 means recorded as 0.** An idle GPU, and the
+  `.extern` step, often record 0.
+- **Multi-GPU steps:** `gpu/nvml` from 24.05.1 sums across the step's GPUs, so
+  4 busy GPUs read about 400. From 23.02 to 24.05.0 it counted only one GPU.
+  `gpu/rsmi` averages and stays at or under 100. Divide by `gpu_count` for a
+  per-GPU figure only when you know the site's plugin and version.
+- **It is a peak, not an average** over the job's run. A job that was busy for
+  a minute and idle for a day can still show 100.
+- Utilization shows that a GPU was doing something, not how well it was used.
+  It is good for finding GPUs that sat idle. Detail at the level of compute,
+  tensor or memory engines needs DCGM profiling.
 
 #### Runaway jobs
 

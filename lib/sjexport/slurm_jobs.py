@@ -158,6 +158,21 @@ def format_mb(mb):
     return '' if mb is None else str(int(mb))
 
 
+def format_number(value):
+    """A recorded number as text: whole numbers without a decimal point."""
+    if value is None:
+        return ''
+    return str(int(value)) if value == int(value) else repr(round(value, 2))
+
+
+def parse_number(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number >= 0 else None
+
+
 def slurm_version_at_least(version, major, minor):
     m = re.search(r'(\d+)\.(\d+)', version or '')
     return bool(m) and (int(m.group(1)), int(m.group(2))) >= (major, minor)
@@ -292,19 +307,31 @@ def build_record(job, ctx):
         'mem_used_total': format_mb(job['mem_total']),
         'runaway': flag,
         'mem_req_basis': mem_req_basis,
+        'gpu_util_max': format_number(job.get('gpu_util')),
+        'gpu_mem_max_mb': format_mb(job.get('gpu_mem')),
     }
     # Values the scheduler didn't report stay blank (#25).
     return record
 
 
+def keep_largest(job, key, value):
+    if value is not None and (job[key] is None or value > job[key]):
+        job[key] = value
+
+
 def merge_usage(job, row):
-    """Keep the largest per-task peak (MaxRSS) and per-step total memory."""
-    rss = parse_mem_mb(row.get('MaxRSS', ''))
-    if rss is not None and (job['max_rss'] is None or rss > job['max_rss']):
-        job['max_rss'] = rss
-    total = parse_mem_mb(tres_value(row.get('TRESUsageInTot', ''), 'mem'))
-    if total is not None and (job['mem_total'] is None or total > job['mem_total']):
-        job['mem_total'] = total
+    """Keep the largest per-task peaks across the job's steps.
+
+    MaxRSS and TRESUsageInMax are the step's largest task peak; TRESUsageInTot
+    sums the task peaks. GPU usage (#24) is gres/gpuutil, a percent, and
+    gres/gpumem, bytes with an optional K/M/G suffix, from TRESUsageInMax.
+    A key Slurm didn't record leaves the value None, while a recorded 0 is kept.
+    """
+    keep_largest(job, 'max_rss', parse_mem_mb(row.get('MaxRSS', '')))
+    keep_largest(job, 'mem_total', parse_mem_mb(tres_value(row.get('TRESUsageInTot', ''), 'mem')))
+    usage_max = row.get('TRESUsageInMax', '')
+    keep_largest(job, 'gpu_util', parse_number(tres_value(usage_max, 'gres/gpuutil') or None))
+    keep_largest(job, 'gpu_mem', parse_mem_mb(tres_value(usage_max, 'gres/gpumem')))
 
 
 def split_row(line, header, jobname_idx, stats):
@@ -331,8 +358,9 @@ def split_row(line, header, jobname_idx, stats):
 def iter_jobs(lines, header, stats):
     """Stream sacct rows, merging each job's step rows into it (#19).
 
-    Yields {'row': job row, 'max_rss': MB or None, 'mem_total': MB or None}
-    once the job's last step has been read. A step that doesn't follow its
+    Yields {'row': job row, 'max_rss': MB, 'mem_total': MB, 'gpu_util': percent,
+    'gpu_mem': MB}, each None if no row recorded it, once the job's last step
+    has been read. A step that doesn't follow its
     job row is counted in stats['orphan_steps'] and skipped.
     """
     jobname_idx = header.index('JobName') if 'JobName' in header else None
@@ -358,7 +386,8 @@ def iter_jobs(lines, header, stats):
 
         if current is not None:
             yield current
-        current = {'row': row, 'max_rss': None, 'mem_total': None}
+        current = {'row': row, 'max_rss': None, 'mem_total': None, 'gpu_util': None,
+                   'gpu_mem': None}
         # Older Slurm versions also put usage on the job row.
         merge_usage(current, row)
 
@@ -389,6 +418,7 @@ if __name__ == '__main__':
         'gpu_count', 'gpu_types', 'node_type',
         'eligible_time', 'walltime_req', 'gpu_req', 'wait_reason',
         'mem_used_total', 'runaway', 'mem_req_basis',
+        'gpu_util_max', 'gpu_mem_max_mb',
     ]
 
 

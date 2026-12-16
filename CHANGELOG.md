@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.6.0] - 2026-12-15
 
 ### Added
+- **SLURM GPU usage**: `gpu_util_max` (percent) and `gpu_mem_max_mb`, the
+  largest `gres/gpuutil` and `gres/gpumem` on any of the job's steps, from
+  `TRESUsageInMax`. Blank when Slurm recorded nothing, 0 when it recorded 0.
+  The README explains the version, plugin and multi-GPU caveats (#24).
+
+### Added
 - **Output formats**: every job exporter takes `--format csv|json|jsonl`.
   JSON is one array of objects and JSON Lines one object per line, with the
   CSV's column names; values stay text and a blank cell is `null`. The
