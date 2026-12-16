@@ -22,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and keeps the jobs that ended in the range. HTCondor works in seconds from
   the last run. An unreadable state file, or one from another scheduler,
   stops the export (#10).
+- **Service units** (`su_report.sh`): adds `core_hours`, `cpu_hours`,
+  `gpu_hours`, `mem_gb_hours`, `su_weight` and `su` to any job export, and
+  writes summaries by user, account, partition or queue, optionally per day,
+  week or month. Models: core-hours (default), CPU-hours, normalized
+  (CPU, memory and GPU factors) and a custom arithmetic formula, which is
+  parsed and checked, never run as code. Weights by partition, queue or node
+  type come from an INI file (`su.example.ini`). The anonymizer passes the
+  SU columns through (#11).
 - **Anonymizer**: reads and writes CSV, JSON and JSON Lines, by each file's
   extension, so it can also convert between them. The record count it logs
   now comes from the rows written, not from counting lines.

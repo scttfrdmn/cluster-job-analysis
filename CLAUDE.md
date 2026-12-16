@@ -57,6 +57,7 @@ gh project view 24 --owner scttfrdmn
 .
 ├── export_*.sh              # Scheduler-specific export scripts
 ├── anonymize_cluster_data.sh # Data anonymization
+├── su_report.sh             # Service units from a job export (su.example.ini)
 ├── lib/
 │   ├── common.sh            # Shared shell helpers; loads validation.sh and security_logging.sh
 │   ├── sje.py               # Launcher: sje.py <module> [args]

@@ -66,6 +66,9 @@ SAFE_COLUMNS = {
     'memory', 'memory_mb', 'mem_total', 'mem_total_mb', 'max_jobs',
     'max_slots', 'num_proc', 'ncores', 'ncpus', 'nthreads', 'load_avg',
     'model', 'type', 'arch', 'gres', 'cpuallocation',
+    # su_report.sh: per-job service units and the summaries' totals and periods
+    'core_hours', 'cpu_hours', 'gpu_hours', 'mem_gb_hours', 'su_weight', 'su',
+    'jobs', 'avg_su_per_job', 'day', 'week', 'month',
 }
 
 # Placeholder values the schedulers write instead of a host name.
