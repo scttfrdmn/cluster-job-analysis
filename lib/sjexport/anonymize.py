@@ -1,4 +1,5 @@
-"""Anonymize exported job and cluster CSV files with stable IDs from a private mapping file."""
+"""Anonymize exported job and cluster tables (CSV, JSON or JSON Lines) with stable IDs
+from a private mapping file."""
 
 import csv
 import hashlib
@@ -11,6 +12,8 @@ import secrets
 import sys
 import tempfile
 from itertools import islice, product
+
+from sjexport.tables import TableError, open_table, table_writer
 
 MAPPING_FORMAT = 'scheduler-job-export-anonymization-mapping'
 MAPPING_VERSION = 2
@@ -359,9 +362,7 @@ def project_number(pattern, account):
 
 def check(input_path):
     """Detect columns and sample the data. Exit 0 if fine, 2 on warnings."""
-    with open(input_path, newline='', encoding='utf-8', errors='replace') as fh:
-        reader = csv.reader(fh)
-        header = next(reader, None)
+    with open_table(input_path, errors='replace') as (header, reader):
         if not header:
             raise AnonymizerError('Input file is empty.')
         columns = classify(header)
@@ -409,9 +410,7 @@ def run(input_path, output_path, mapping_path, job_names_mode):
 
     # Pass 1: collect every name, so IDs can be assigned in sorted order
     # rather than in order of appearance.
-    with open(input_path, newline='', encoding='utf-8') as fh:
-        reader = csv.reader(fh)
-        header = next(reader, None)
+    with open_table(input_path) as (header, reader):
         if not header:
             raise AnonymizerError('Input file is empty.')
         columns = classify(header)
@@ -458,14 +457,11 @@ def run(input_path, output_path, mapping_path, job_names_mode):
     user_idx = next((c[0] for c in id_columns if c[3] == 'user'), None)
     jobname_idxs = [c[0] for c in columns if c[2] == 'jobname']
 
-    # Pass 2: write the anonymized file.
+    # Pass 2: write the anonymized file, in the format its name gives.
     rows = 0
-    with open(input_path, newline='', encoding='utf-8') as fh, \
-            open(output_path, 'w', newline='', encoding='utf-8') as out:
-        reader = csv.reader(fh)
-        writer = csv.writer(out)
-        header = next(reader)
-        writer.writerow(header + [PROJECT_COLUMN] if pattern else header)
+    out_header = header + [PROJECT_COLUMN] if pattern else header
+    with open_table(input_path) as (header, reader), \
+            table_writer(output_path, out_header) as writerow:
         for row in reader:
             original_user = cell(row, user_idx) if user_idx is not None else ''
             if pattern:
@@ -485,7 +481,7 @@ def run(input_path, output_path, mapping_path, job_names_mode):
                     row[idx] = ''
             if pattern:
                 row.append(project_id)
-            writer.writerow(row)
+            writerow(row)
             rows += 1
 
     write_mapping(mapping_path, mapping)
@@ -534,7 +530,7 @@ def run(input_path, output_path, mapping_path, job_names_mode):
         print('WARNING: review them, or remove them, before sharing the output.')
     else:
         print('No identifying columns were passed through. '
-              'The anonymized CSV can be shared for analysis.')
+              'The anonymized file can be shared for analysis.')
     return 0
 
 
@@ -549,7 +545,7 @@ def main(argv):
             return run(argv[2], argv[3], argv[4], argv[5])
         err('internal usage: check <input> | run <input> <output> <mapping> <mode>')
         return 1
-    except AnonymizerError as exc:
+    except (AnonymizerError, TableError) as exc:
         err(str(exc))
         return 1
     except (OSError, csv.Error, UnicodeDecodeError) as exc:

@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Output formats**: every job exporter takes `--format csv|json|jsonl`.
+  JSON is one array of objects and JSON Lines one object per line, with the
+  CSV's column names; values stay text and a blank cell is `null`. The
+  checksum is of the converted file. Parquet is not offered, to keep to the
+  standard library; JSON Lines loads into pandas and Spark (#9).
+- **Incremental exports**: `--incremental` exports from the day after the
+  last incremental run through yesterday, and records where it got to in an
+  owner-only state file (`--state-file`, default `<script>_state.json`).
+  `--reset` starts over. Each job is exported once, by the run that covers
+  the day it ended: SLURM asks sacct for ended jobs only, and UGE looks back
+  `SJE_LOOKBACK_DAYS` (default 31) days, since qacct selects by start time,
+  and keeps the jobs that ended in the range. HTCondor works in seconds from
+  the last run. An unreadable state file, or one from another scheduler,
+  stops the export (#10).
+- **Anonymizer**: reads and writes CSV, JSON and JSON Lines, by each file's
+  extension, so it can also convert between them. The record count it logs
+  now comes from the rows written, not from counting lines.
+
+### Fixed
+- **SLURM**: the end date was left out of every export. sacct reads a bare
+  date as midnight at its start, so `2024-01-01 2024-12-31` stopped at the
+  start of December 31, and a one-day range covered only midnight. The end is
+  now the day's last second (#67).
+
 ## [1.5.0] - 2026-12-15
 
 ### Added

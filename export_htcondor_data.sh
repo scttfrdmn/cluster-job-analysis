@@ -3,12 +3,20 @@
 # Export HTCondor Job Data with User/Group Information
 # Compatible with anonymize_cluster_data.sh
 #
+# Usage: ./export_htcondor_data.sh [options] [DAYS]
+#   DAYS: how many days back to query (default: 365)
+#   --format csv|json|jsonl, --incremental, --state-file FILE, --reset:
+#   see "Output formats and incremental exports" in README.md
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
+
+# --format, --incremental, --state-file and --reset, anywhere; the rest is DAYS
+sje_parse_options "$@" || exit 1
+set -- ${SJE_ARGS[@]+"${SJE_ARGS[@]}"}
 
 # How many days back to query (default 365). It goes into the condor_history
 # constraint expression, so only a plain number is accepted.
@@ -18,11 +26,24 @@ if ! validate_days_back "${DAYS_AGO}"; then
     exit 1
 fi
 DAYS_AGO=$((10#${DAYS_AGO}))
+
+# The window, in epoch seconds: jobs that completed after SINCE, up to now.
+# With --incremental, SINCE is where the last export ended (DAYS back only
+# the first time, or with --reset).
+UNTIL=$(date +%s)
+SINCE=$((UNTIL - DAYS_AGO * 86400))
+if [[ "${SJE_INCREMENTAL}" == 1 && "${SJE_RESET}" != 1 ]]; then
+    LAST=$(sje_python export_state since "$(sje_state_path)" htcondor) || exit 1
+    if [[ -n "${LAST}" ]]; then
+        SINCE="${LAST}"
+    fi
+fi
+
 OUTPUT_FILE="htcondor_jobs_with_users_$(date +%Y%m%d).csv"
-log_export_start "HTCondor" "days=${DAYS_AGO} output=${OUTPUT_FILE}"
+log_export_start "HTCondor" "days=${DAYS_AGO} since=${SINCE} until=${UNTIL} output=${OUTPUT_FILE}"
 
 echo "Exporting HTCondor job data with user/group information..."
-echo "Querying last ${DAYS_AGO} days"
+echo "Querying jobs that completed in the last $(( (UNTIL - SINCE + 86399) / 86400 )) day(s)"
 echo "Output file: ${OUTPUT_FILE}"
 echo ""
 
@@ -47,7 +68,7 @@ trap 'rm -f "$TEMP_FILE"' EXIT
 # -constraint 'JobStatus == 4' means completed jobs
 # Add -file option if using file-based history
 
-condor_history -constraint "CompletionDate > (time() - (${DAYS_AGO} * 86400))" \
+condor_history -constraint "CompletionDate > ${SINCE} && CompletionDate <= ${UNTIL}" \
     -af:ht \
     Owner \
     AcctGroup \
@@ -87,4 +108,5 @@ echo "Parsing HTCondor output into CSV format..."
 sje_python htcondor_jobs "${TEMP_FILE}" "${OUTPUT_FILE}" "htcondor" "${CONDOR_VERSION}"
 
 sje_finish_export "HTCondor" "${OUTPUT_FILE}"
+sje_save_state htcondor "@${UNTIL}"
 sje_next_steps "${OUTPUT_FILE}" "htcondor"

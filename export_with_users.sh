@@ -3,9 +3,11 @@
 # Export SLURM job data WITH user/group information
 # Compatible with anonymize_cluster_data.sh and all analysis tools
 #
-# Usage: ./export_with_users.sh [START_DATE] [END_DATE]
+# Usage: ./export_with_users.sh [options] [START_DATE] [END_DATE]
 #   START_DATE: YYYY-MM-DD (default: 1 year ago)
 #   END_DATE:   YYYY-MM-DD (default: today)
+#   --format csv|json|jsonl, --incremental, --state-file FILE, --reset:
+#   see "Output formats and incremental exports" in README.md
 #
 # Examples:
 #   ./export_with_users.sh                        # Last year
@@ -20,6 +22,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/common.sh"
 
 # Date range: the arguments, or one year ago through today
+# --format, --incremental, --state-file and --reset, anywhere; the rest are dates
+sje_parse_options "$@" || exit 1
+set -- ${SJE_ARGS[@]+"${SJE_ARGS[@]}"}
 START_DATE=$(sje_date_arg slurm start "${1:-}") || exit 1
 END_DATE=$(sje_date_arg slurm end "${2:-}") || exit 1
 sje_check_range slurm "${START_DATE}" "${END_DATE}"
@@ -71,11 +76,24 @@ fi
 
 # Export with sacct (pipe-separated output). Job rows and their step rows are
 # both requested: memory use is recorded on the steps (#19).
+#
+# sacct reads a bare date as midnight at its start, so the end is given as the
+# day's last second: otherwise the end day is left out (#67).
+#
+# Without --state, sacct returns every job in any state during the window:
+# pending, running or ended. With --incremental, it asks only for jobs that
+# ended (for these states sacct matches the end time), so each job is
+# exported once, by the run that covers the day it ended.
+SACCT_STATES=()
+if [[ "${SJE_INCREMENTAL}" == 1 ]]; then
+    SACCT_STATES=("--state=BF,CA,CD,DL,F,NF,OOM,PR,TO")
+fi
 echo "Querying SLURM accounting database..."
 sacct -a \
   --format=User,Group,Account,JobID,JobIDRaw,JobName,ReqCPUS,ReqMem,NNodes,NodeList,Submit,Eligible,Start,End,ExitCode,State,Reason,MaxRSS,TRESUsageInTot,TotalCPU,Elapsed,TimelimitRaw,AllocCPUS,Partition,QOS,Priority,Reservation,AllocTRES,ReqTRES \
   --starttime "${START_DATE}" \
-  --endtime "${END_DATE}" \
+  --endtime "${END_DATE}T23:59:59" \
+  ${SACCT_STATES[@]+"${SACCT_STATES[@]}"} \
   --parsable2 \
   > "${TEMP_FILE}"
 
@@ -93,4 +111,5 @@ echo "Converting to standardized CSV format..."
 sje_python slurm_jobs "${TEMP_FILE}" "${OUTPUT_FILE}" "slurm" "${SLURM_VERSION}" "${RUNAWAY_SNAPSHOT}" "${SNAPSHOT_TIME}" "${RUNAWAY_NOTE}"
 
 sje_finish_export "SLURM" "${OUTPUT_FILE}"
+sje_save_state slurm "$(sje_day_end slurm "${END_DATE}")"
 sje_next_steps "${OUTPUT_FILE}" "slurm"

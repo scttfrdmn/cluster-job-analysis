@@ -56,6 +56,7 @@ bats tests/
 | `tests/test_debug_modes.bats` | `VERBOSE=1`, `DEBUG=1` and the field coverage summary |
 | `tests/test_validation.bats` | `validation.sh` date, days, path and injection checks |
 | `tests/test_export_common.bats` | What every job exporter shares through `lib/common.sh`: 600 output and checksum, audit log entries, date defaults and range checks, the HTCondor days argument, PBS compressed accounting files, next-steps text that names only real files |
+| `tests/test_formats_incremental.bats` | The options every job exporter takes: `--format` (JSON and JSON Lines output, checksum, conversion in the anonymizer), `--incremental` (first run, up to date, state from each date format, `--state-file`, `--reset`, bad or foreign state files, HTCondor's window, SLURM's ended-jobs query and whole end day, UGE's lookback and end-time filter), and option errors |
 
 ### Python unit tests
 

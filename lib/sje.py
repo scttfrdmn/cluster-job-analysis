@@ -12,8 +12,10 @@ import sys
 MODULES = (
     'anonymize',
     'bundle_lsf_config', 'bundle_pbs_config', 'bundle_uge_config',
+    'export_state',
     'htcondor_jobs',
     'lsf_config', 'lsf_config_summary', 'lsf_jobs', 'lsf_jobs_basic',
+    'output_format',
     'pbs_config', 'pbs_config_summary', 'pbs_jobs', 'pbs_jobs_basic',
     'slurm_config', 'slurm_config_summary', 'slurm_jobs',
     'uge_config', 'uge_config_summary', 'uge_jobs', 'uge_jobs_basic',
