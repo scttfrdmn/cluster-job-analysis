@@ -84,6 +84,39 @@ docker run --rm -v "$PWD":/src:ro -w /src -e PYTHONPATH=/src/lib python:3.6-slim
     python3 -B -m unittest discover -s tests/unit -t tests/unit
 ```
 
+### Coverage
+
+`./run_coverage.sh` measures how much of `lib/sjexport/` the tests run: the unit
+tests, plus every module the bats suite runs through the exporters. It needs
+the `coverage` package (`pip install coverage`); the exporters themselves still
+need only the standard library. It fails below 90% (`COVERAGE_FAIL_UNDER=85`
+to change that).
+
+```bash
+./run_coverage.sh            # table with the lines each module misses
+./run_coverage.sh --html     # also coverage_html/index.html
+```
+
+The bats tests run the scripts from temporary directories, so `.coveragerc`
+names the package (`source_pkgs = sjexport`) rather than a path, and
+`lib/sje.py` starts coverage in each subprocess when `COVERAGE_PROCESS_START`
+is set. Nothing changes when it isn't set.
+
+Shell script coverage uses [kcov](https://github.com/SimonKagstrom/kcov). If
+kcov is installed, `KCOV=1 ./run_coverage.sh` also writes `coverage_bash/`. Or
+use its image:
+
+```bash
+docker run --rm -v "$PWD":/src -w /src kcov/kcov bash -c \
+    'apt-get update && apt-get install -y bats python3 && kcov --include-path=/src \
+     --exclude-path=/src/tests,/src/lib/sjexport coverage_bash bats tests/'
+```
+
+CI runs both. The Python job fails below 90%; the kcov job is informational.
+Each job puts its total on the run's summary page and uploads its HTML report
+as an artifact (`coverage-html`, `coverage-bash`). No coverage service gets
+the code or the reports, and there is no badge.
+
 ## Running Python Linting
 
 Lint all Python code:

@@ -71,3 +71,9 @@ venv/
 # Site-specific configurations
 site_config.yaml
 site_config.json
+
+# Test coverage data and reports
+.coverage
+.coverage.*
+coverage_html/
+coverage_bash/

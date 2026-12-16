@@ -66,6 +66,68 @@ jobs:
         ./run_unit_tests.sh -v
       continue-on-error: false
 
+  coverage:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Install coverage and bats
+      run: |
+        pip install coverage
+        # A third-party repository on the runner can fail to update; bats
+        # comes from Ubuntu's own
+        sudo apt-get update || echo "apt-get update reported errors; installing anyway"
+        sudo apt-get install -y bats
+
+    - name: Measure Python coverage (unit and bats tests, 90% minimum)
+      run: |
+        ./run_coverage.sh --html
+
+    - name: Upload the HTML coverage report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: coverage-html
+        path: coverage_html/
+        if-no-files-found: ignore
+
+  bash-coverage:
+    # Shell script coverage with kcov, for information: it doesn't fail the build.
+    runs-on: ubuntu-latest
+    container: kcov/kcov:latest
+    timeout-minutes: 30
+    continue-on-error: true
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install bats and Python
+      run: |
+        apt-get update
+        apt-get install -y bats python3
+
+    - name: Measure shell script coverage while the bats suite runs
+      run: |
+        kcov --include-path="$PWD" --exclude-path="$PWD/tests,$PWD/lib/sjexport" \
+            coverage_bash bats tests/
+        total=$(grep -o '"percent_covered": *"[0-9.]*"' coverage_bash/bats/coverage.json \
+            | tail -1 | grep -o "[0-9.]*\"$" | tr -d "\"" || echo "?")
+        echo "### Shell script coverage (kcov): ${total}%" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload the HTML report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: coverage-bash
+        path: coverage_bash/
+        if-no-files-found: ignore
+
   snyk-scan:
     runs-on: ubuntu-latest
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
