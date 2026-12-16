@@ -7,15 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.6.0] - 2026-12-15
-
 ### Added
 - **SLURM GPU usage**: `gpu_util_max` (percent) and `gpu_mem_max_mb`, the
   largest `gres/gpuutil` and `gres/gpumem` on any of the job's steps, from
   `TRESUsageInMax`. Blank when Slurm recorded nothing, 0 when it recorded 0.
   The README explains the version, plugin and multi-GPU caveats (#24).
-
-### Added
 - **Benchmarks** (`tests/bench/`): `bench.py` times every scheduler's main
   exporter, the JSON Lines conversion, the anonymizer and `su_report.sh` on
   generated jobs in each scheduler's real format, and measures their peak
@@ -31,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The LSF exporter keeps bacct's records in a temporary SQLite file while it
   merges them (owner-only, removed at the end) and stays under 100 MB.
   Output is unchanged (#3).
+
+## [1.6.0] - 2026-12-15
 
 ### Added
 - **Output formats**: every job exporter takes `--format csv|json|jsonl`.
