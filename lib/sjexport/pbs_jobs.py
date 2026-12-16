@@ -21,6 +21,13 @@ FIELDNAMES = [
     'mem_used', 'cpu_time_used', 'walltime_used', 'cpus_alloc'
 ]
 
+# The time at the start of every accounting record (local time)
+RECORD_TIME_FORMAT = '%m/%d/%Y %H:%M:%S'
+
+PBS_SIZE_RE = re.compile(r'^(\d+(?:\.\d+)?)(b|kb|mb|gb|tb|pb)?$')
+PBS_SIZE_BYTES = {'b': 1, 'kb': 1024, 'mb': 1024 ** 2, 'gb': 1024 ** 3,
+                  'tb': 1024 ** 4, 'pb': 1024 ** 5}
+
 # PBS accounting format:
 # timestamp;record_type;job_id;attribute=value;attribute=value;...
 #
@@ -69,25 +76,32 @@ def epoch_to_iso(value):
         return ''  # not a number or time: leave the field blank
 
 
-def pbs_mem_mb(value, default_unit):
-    """Convert a PBS memory size ("8gb", "8192mb", "8388608kb") to whole MB, or ''.
-
-    default_unit ('gb', 'mb' or 'kb') applies when there is no suffix.
-    """
-    mem_match = re.match(r'(\d+)(gb|mb|kb)?', value.lower())
-    if not mem_match:
+def record_time_to_iso(value):
+    """Convert an accounting record's own timestamp ('01/15/2024 09:35:12') to ISO, or ''."""
+    try:
+        return datetime.strptime(value.strip(), RECORD_TIME_FORMAT).strftime('%Y-%m-%d %H:%M:%S')
+    except (AttributeError, ValueError):
         return ''
-    mem_value = int(mem_match.group(1))
-    mem_unit = mem_match.group(2) if mem_match.group(2) else default_unit
 
-    # Convert to MB
-    if mem_unit == 'gb':
-        mem_mb = mem_value * 1024
-    elif mem_unit == 'kb':
-        mem_mb = mem_value // 1024
-    else:  # mb
-        mem_mb = mem_value
-    return str(mem_mb)
+
+def end_time_of(timestamp, attrs):
+    """When the job ended: the E record's end= attribute (epoch seconds),
+    else the time the record was written, which is the same moment."""
+    return epoch_to_iso(attrs.get('end', '')) or record_time_to_iso(timestamp)
+
+
+def pbs_mem_mb(value, default_unit):
+    """Convert a PBS size ("8gb", "1.5gb", "8192mb", "8388608kb", "2tb") to whole MB, or ''.
+
+    PBS sizes are 1024-based: b, kb, mb, gb, tb and pb, any case, with an
+    optional decimal. default_unit applies when there is no suffix. Anything
+    else (including word sizes such as "8mw") is left blank rather than guessed.
+    """
+    match = PBS_SIZE_RE.match((value or '').strip().lower())
+    if not match:
+        return ''
+    size = float(match.group(1)) * PBS_SIZE_BYTES[match.group(2) or default_unit]
+    return str(int(size // (1024 * 1024)))
 
 
 def hms_to_seconds(value):
@@ -126,28 +140,43 @@ def parse_torque_nodes(nodes_spec):
     return nodes, cpus
 
 
+def exec_slot_count(slots):
+    """CPUs in one exec_host entry's slot part: '0' is 1, '0*4' is 4 (PBS Pro),
+    '0-31' is 32 and '0,2,4-7' is 6 (Torque). None if it can't be read."""
+    if '*' in slots:
+        _index, _star, count = slots.partition('*')
+        return int(count) if count.isdigit() else None
+    total = 0
+    for item in slots.split(','):
+        match = re.match(r'^(\d+)(?:-(\d+))?$', item.strip())
+        if not match:
+            return None
+        lo, hi = match.group(1), match.group(2)
+        total += int(hi) - int(lo) + 1 if hi and int(hi) >= int(lo) else 1
+    return total
+
+
 def parse_exec_host(exec_host):
-    """Read (unique host names, allocated CPU count) from an exec_host value.
+    """Read (host names in order, allocated CPU count) from an exec_host value.
 
-    Format: "node1/0+node1/1+node2/0" or "node1/0*2+node2/0*4".
+    Forms: "node1/0+node1/1+node2/0" (one CPU per entry), "node1/0*2+node2/0*4"
+    (PBS Pro: host/index*cpus) and "node1/0-31+node2/0-31" (Torque ranges).
+    The count is 0 if any entry can't be read, so no partial count is reported.
     """
-    # Extract unique node names
-    hosts = list(set(re.findall(r'([^/+*]+)/', exec_host)))
-
-    # Count allocated CPUs from exec_host
-    # Format: "node1/0*2+node2/0*4" means 2+4=6 CPUs
-    # Format: "node1/0+node1/1" means 1+1=2 CPUs (no multiplier)
+    hosts = []
     cpu_count = 0
-    for part in exec_host.split('+'):
-        if '*' in part:
-            # Has multiplier: "node1/0*4"
-            multiplier_match = re.search(r'\*(\d+)', part)
-            if multiplier_match:
-                cpu_count += int(multiplier_match.group(1))
-        else:
-            # No multiplier: "node1/0" means 1 CPU
-            cpu_count += 1
-    return hosts, cpu_count
+    for part in (exec_host or '').split('+'):
+        host, sep, slots = part.strip().partition('/')
+        if not host:
+            continue
+        if host not in hosts:
+            hosts.append(host)
+        count = exec_slot_count(slots) if sep else None
+        if count is None:
+            cpu_count = None
+        elif cpu_count is not None:
+            cpu_count += count
+    return hosts, cpu_count or 0
 
 
 def end_record_to_row(timestamp, job_id, attrs, scheduler, scheduler_version):
@@ -168,8 +197,7 @@ def end_record_to_row(timestamp, job_id, attrs, scheduler, scheduler_version):
         'nodelist': '',
         'submit_time': '',
         'start_time': '',
-        # The record's timestamp (seconds since epoch) is when the job ended
-        'end_time': epoch_to_iso(timestamp),
+        'end_time': end_time_of(timestamp, attrs),
         'exit_status': attrs.get('Exit_status', ''),
         'mem_used': '',
         'cpu_time_used': '',

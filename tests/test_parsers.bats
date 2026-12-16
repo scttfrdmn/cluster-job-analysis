@@ -1108,3 +1108,30 @@ UGE_MEM_EXPECTED=(
         fi
     done
 }
+
+# ---------------------------------------------------------------------------
+# PBS accounting fields read from real E records (#54)
+# ---------------------------------------------------------------------------
+
+@test "PBS comprehensive: end_time comes from the E record (end= or its timestamp)" {
+    run_python_block export_pbs_comprehensive.sh 1 \
+        pbs "PBS Pro" test "$FIXTURES/pbs/20240115" "$TMPDIR/out.csv"
+    for row in 1 2 3; do
+        value=$(python3 -I -c 'import csv,sys; print(list(csv.DictReader(open(sys.argv[1])))[int(sys.argv[2])-1]["end_time"])' "$TMPDIR/out.csv" "$row")
+        [[ "$value" =~ ^2024-01-1[56]\ [0-9]{2}:[0-9]{2}:[0-9]{2}$ ]] || { echo "row $row: '$value'"; return 1; }
+    done
+}
+
+@test "PBS comprehensive: cpus_alloc counts Torque CPU ranges in exec_host" {
+    run_python_block export_pbs_comprehensive.sh 1 \
+        pbs "PBS Pro" test "$FIXTURES/pbs/20240115" "$TMPDIR/out.csv"
+    # exec_host=node101/0-31+node102/0-31
+    assert_csv_field "$TMPDIR/out.csv" 1 cpus_alloc 64
+    assert_csv_field "$TMPDIR/out.csv" 1 nodelist "node101,node102"
+}
+
+@test "PBS data: end_time comes from the E record" {
+    run_python_block export_pbs_data.sh 1 "$FIXTURES/pbs" 20240115 20240115 "$TMPDIR/out.csv" pbs test
+    value=$(python3 -I -c 'import csv,sys; print(next(csv.DictReader(open(sys.argv[1])))["end_time"])' "$TMPDIR/out.csv")
+    [ -n "$value" ]
+}

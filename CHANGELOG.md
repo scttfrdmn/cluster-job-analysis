@@ -38,6 +38,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `analyze_*.py` and `analyze_cluster_config.sh` scripts that don't exist.
 
 ### Fixed
+- **PBS: `end_time` was always blank.** The exporters read the record's
+  `MM/DD/YYYY HH:MM:SS` timestamp as epoch seconds. They now use the E
+  record's `end=` attribute, falling back to that timestamp. `cpus_alloc` now
+  counts Torque CPU ranges in `exec_host` (`node1/0-31` is 32 CPUs, not 1),
+  and is blank rather than 1 when `exec_host` is empty or unreadable. Memory
+  sizes with decimals or `b`/`tb`/`pb` suffixes are read (`1.5gb` was 1 MB,
+  `1tb` used was 0). `nodelist` keeps exec_host's order instead of changing
+  from run to run (#54).
 - **UGE: the job exporters didn't work on a real cluster.** They passed qacct
   `-b`/`-e` dates as `MM/DD/YYYY`, which qacct rejects (it takes
   `[[CC]YY]MMDDhhmm[.SS]`), and left out `-j`, without which qacct prints a

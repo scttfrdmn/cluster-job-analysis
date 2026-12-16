@@ -18,7 +18,11 @@ from sjexport.pbs_jobs import (
 CTIME = '1705305600'
 
 
-def row(attrs, timestamp=CTIME):
+# The local time an E record was written, as the log prints it
+RECORD_TIME = '01/15/2024 09:35:12'
+
+
+def row(attrs, timestamp=RECORD_TIME):
     return end_record_to_row(timestamp, '1001.pbs', attrs, 'pbs', 'PBS Pro 2022.1')
 
 
@@ -69,8 +73,16 @@ class PbsMemMbTest(unittest.TestCase):
         self.assertEqual(pbs_mem_mb('2', 'gb'), '2048')
 
     def test_no_number_is_blank(self):
-        for value in ('', 'gb', 'lots'):
+        for value in ('', 'gb', 'lots', None, '8mw', '-1gb', '8 gb'):
             self.assertEqual(pbs_mem_mb(value, 'mb'), '', value)
+
+    def test_decimals_and_every_suffix(self):
+        self.assertEqual(pbs_mem_mb('1.5gb', 'mb'), '1536')
+        self.assertEqual(pbs_mem_mb('1tb', 'kb'), '1048576')
+        self.assertEqual(pbs_mem_mb('1tb', 'mb'), '1048576')
+        self.assertEqual(pbs_mem_mb('2097152b', 'kb'), '2')
+        self.assertEqual(pbs_mem_mb('1pb', 'kb'), str(1024 ** 3))
+        self.assertEqual(pbs_mem_mb(' 512MB ', 'kb'), '512')
 
 
 class HmsToSecondsTest(unittest.TestCase):
@@ -103,20 +115,36 @@ class ParseTorqueNodesTest(unittest.TestCase):
 class ParseExecHostTest(unittest.TestCase):
     def test_pbs_pro_multipliers(self):
         hosts, cpus = parse_exec_host('node1/0*2+node2/0*4')
-        self.assertEqual(sorted(hosts), ['node1', 'node2'])
+        self.assertEqual(hosts, ['node1', 'node2'])
         self.assertEqual(cpus, 6)
 
     def test_one_cpu_per_entry_without_multiplier(self):
         hosts, cpus = parse_exec_host('n1/0+n1/1+n2/0')
-        self.assertEqual(sorted(hosts), ['n1', 'n2'])
+        self.assertEqual(hosts, ['n1', 'n2'])
         self.assertEqual(cpus, 3)
+
+    def test_torque_ranges_and_lists(self):
+        self.assertEqual(parse_exec_host('node101/0-31+node102/0-31'), (['node101', 'node102'], 64))
+        self.assertEqual(parse_exec_host('n1/0,2,4-7'), (['n1'], 6))
+
+    def test_hosts_keep_their_order(self):
+        hosts, _cpus = parse_exec_host('zeta/0+alpha/0+zeta/1+mid/0')
+        self.assertEqual(hosts, ['zeta', 'alpha', 'mid'])
+
+    def test_nothing_readable_counts_zero(self):
+        self.assertEqual(parse_exec_host(''), ([], 0))
+        self.assertEqual(parse_exec_host(None), ([], 0))
+        # One unreadable entry means no count at all, rather than a partial one
+        self.assertEqual(parse_exec_host('n1/0*4+n2/x'), (['n1', 'n2'], 0))
+        self.assertEqual(parse_exec_host('n1'), (['n1'], 0))
 
 
 class EndRecordToRowTest(unittest.TestCase):
     def test_pbs_pro_record(self):
         record = row({
             'user': 'alice', 'group': 'physics', 'account': 'acct_a', 'jobname': 'prep',
-            'queue': 'workq', 'ctime': CTIME, 'start': '1705305912', 'Exit_status': '0',
+            'queue': 'workq', 'ctime': CTIME, 'start': '1705305912', 'end': '1705311312',
+            'Exit_status': '0',
             'Resource_List.ncpus': '8', 'Resource_List.mem': '16gb',
             'Resource_List.nodect': '2', 'exec_host': 'n1/0*4+n2/0*4',
             'resources_used.mem': '98304kb', 'resources_used.cput': '02:28:32',
@@ -127,13 +155,21 @@ class EndRecordToRowTest(unittest.TestCase):
             'scheduler': 'pbs', 'scheduler_version': 'PBS Pro 2022.1',
             'user': 'alice', 'group': 'physics', 'account': 'acct_a', 'job_id': '1001.pbs',
             'job_name': 'prep', 'queue': 'workq', 'cpus_req': '8', 'mem_req': '16384',
-            'nodes': '2', 'nodelist': record['nodelist'],
+            'nodes': '2', 'nodelist': 'n1,n2',
             'submit_time': '2024-01-15 08:00:00', 'start_time': '2024-01-15 08:05:12',
-            'end_time': '2024-01-15 08:00:00', 'exit_status': '0',
+            'end_time': '2024-01-15 09:35:12', 'exit_status': '0',
             'mem_used': '96', 'cpu_time_used': '8912', 'walltime_used': '5400',
             'cpus_alloc': '8',
         })
-        self.assertEqual(sorted(record['nodelist'].split(',')), ['n1', 'n2'])
+
+    def test_end_time_falls_back_to_the_record_time(self):
+        self.assertEqual(row({})['end_time'], '2024-01-15 09:35:12')
+        self.assertEqual(row({'end': '1705311312'}, timestamp='garbage')['end_time'],
+                         '2024-01-15 09:35:12')
+        self.assertEqual(row({}, timestamp='garbage')['end_time'], '')
+
+    def test_empty_exec_host_leaves_cpus_alloc_blank(self):
+        self.assertEqual(row({'exec_host': ''})['cpus_alloc'], '')
 
     def test_torque_node_spec(self):
         record = row({'Resource_List.nodes': '2:ppn=8', 'exec_host': 'n1/0+n1/1+n2/0'})
