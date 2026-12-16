@@ -2,7 +2,6 @@
 
 import csv
 import os
-import re
 import sys
 from datetime import datetime
 
@@ -25,8 +24,10 @@ FIELDNAMES = [
 # UGE date formats, e.g. "Mon Jan  1 00:00:00 2024"
 QACCT_DATE_FORMATS = ['%a %b %d %H:%M:%S %Y', '%m/%d/%Y %H:%M:%S']
 
-# qacct date fields and the column each one fills
+# qacct date fields and the column each one fills. qacct prints qsub_time;
+# submission_time is kept for builds that use that name.
 QACCT_DATE_FIELDS = {
+    'qsub_time': 'submit_time',
     'submission_time': 'submit_time',
     'start_time': 'start_time',
     'end_time': 'end_time',
@@ -40,6 +41,14 @@ ASSUMED_CORES_PER_NODE = 24
 
 def estimate_nodes(slots):
     return str(max(1, (slots + ASSUMED_CORES_PER_NODE - 1) // ASSUMED_CORES_PER_NODE))
+
+
+def qacct_seconds(value):
+    """A qacct time in seconds as a float: '8118', '8118.000' or '8118.000s'."""
+    value = (value or '').strip()
+    if value.endswith('s'):
+        value = value[:-1]
+    return float(value)
 
 
 def parse_qacct_date(value):
@@ -123,14 +132,14 @@ def apply_qacct_field(record, key, value):
     elif key == 'cpu':
         # CPU time used (in seconds)
         try:
-            record['cpu_time_used'] = str(float(value))
+            record['cpu_time_used'] = str(qacct_seconds(value))
         except (TypeError, ValueError, OverflowError, OSError):
             pass  # not a number or time: leave the field blank
 
     elif key in ('wallclock', 'ru_wallclock'):
         # Walltime used (in seconds) — field is ru_wallclock in standard qacct output
         try:
-            record['walltime_used'] = str(int(float(value)))
+            record['walltime_used'] = str(int(qacct_seconds(value)))
         except (TypeError, ValueError, OverflowError, OSError):
             pass  # not a number or time: leave the field blank
 
@@ -156,14 +165,14 @@ def apply_qacct_field(record, key, value):
 def split_qacct_line(line):
     """Split a "key          value" line into (key, value), or return None.
 
-    Key and value are separated by two or more spaces. Indented lines are
-    not fields.
+    Keys have no spaces, so the first run of whitespace ends the key. qacct
+    pads keys to 13 characters, so a 12-character key such as ru_wallclock
+    is followed by a single space. Indented lines are not fields.
     """
-    if len(line) > 0 and not line.startswith(' '):
-        # Split on whitespace, but key and value are separated by multiple spaces
-        parts = re.split(r'\s{2,}', line, maxsplit=1)
+    if line and not line[0].isspace():
+        parts = line.split(None, 1)
         if len(parts) == 2:
-            return parts[0].strip(), parts[1].strip()
+            return parts[0], parts[1].strip()
     return None
 
 

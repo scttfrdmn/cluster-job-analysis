@@ -1,10 +1,98 @@
 """UGE/SGE cluster configuration: parse qhost output into a host CSV."""
 
 import csv
-import re
 import sys
 
 from sjexport.common import parse_xml_file
+from sjexport.units import qacct_mem_mb
+
+FIELDNAMES = ['hostname', 'num_proc', 'mem_total_mb', 'slots_total', 'arch', 'load_avg']
+
+# Host names qhost uses for its summary rows
+SKIP_HOSTS = {'global', '-'}
+
+# qhost text column -> output field. Grid Engine versions name the load column
+# LOAD (SGE 6.x) or NLOAD (normalized load: Son of Grid Engine, OGS, Univa,
+# Altair), and 6.2u5 onwards add NSOC, NCOR and NTHR, which shift the columns.
+TEXT_COLUMNS = {'ARCH': 'arch', 'NCPU': 'num_proc', 'LOAD': 'load_avg',
+                'NLOAD': 'load_avg', 'MEMTOT': 'mem_total_mb'}
+
+
+def blank_if_dash(value):
+    """qhost prints '-' for a value it doesn't have."""
+    value = (value or '').strip()
+    return '' if value == '-' else value
+
+
+def whole_number(value):
+    """'16.000000' or '16' as '16'; '' for anything else (qhost -F prints floats)."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return ''
+    return str(int(number)) if number >= 0 else ''
+
+
+def new_host(hostname):
+    record = dict.fromkeys(FIELDNAMES, '')
+    record['hostname'] = hostname
+    return record
+
+
+def parse_qhost_xml(root):
+    """Hosts from `qhost -F -xml`, as dicts with the FIELDNAMES keys.
+
+    Host values come as <hostvalue name='...'>: arch_string, num_proc,
+    load_avg and mem_total, printed like the text output ('251.6G'). Host
+    resources from -F come as <resourcevalue name='...'>; a 'slots'
+    resource there gives slots_total. Univa's m_mem_total is used when
+    mem_total is missing.
+    """
+    hosts = []
+    for host in root.iter('host'):
+        hostname = host.get('name')
+        if not hostname or hostname in SKIP_HOSTS:
+            continue
+        values = {hv.get('name'): blank_if_dash(hv.text) for hv in host.iter('hostvalue')}
+        resources = {rv.get('name'): blank_if_dash(rv.text) for rv in host.iter('resourcevalue')}
+        record = new_host(hostname)
+        record['arch'] = values.get('arch_string') or values.get('arch', '')
+        record['num_proc'] = values.get('num_proc', '')
+        record['load_avg'] = values.get('load_avg', '')
+        record['mem_total_mb'] = qacct_mem_mb(values.get('mem_total')
+                                              or resources.get('m_mem_total'))
+        record['slots_total'] = whole_number(resources.get('slots'))
+        hosts.append(record)
+    return hosts
+
+
+def parse_qhost_text(lines):
+    """Hosts from plain `qhost` output, reading columns by their header name.
+
+    qhost doesn't show job slots, so slots_total is blank.
+    """
+    hosts = []
+    columns = None
+    for line in lines:
+        parts = line.split()
+        if not parts or line.startswith('---'):
+            continue
+        if parts[0] == 'HOSTNAME':
+            columns = {name: idx for idx, name in enumerate(parts)}
+            continue
+        # Lines before the header, and the resource lines qhost -F indents
+        # under each host, aren't host rows.
+        if columns is None or line[:1].isspace() or parts[0] in SKIP_HOSTS:
+            continue
+        record = new_host(parts[0])
+        for column, field in TEXT_COLUMNS.items():
+            idx = columns.get(column)
+            if idx is not None and idx < len(parts):
+                record[field] = blank_if_dash(parts[idx])
+        record['mem_total_mb'] = qacct_mem_mb(record['mem_total_mb'])
+        hosts.append(record)
+    return hosts
+
 
 if __name__ == '__main__':
     use_xml = sys.argv[1] == 'true'
@@ -13,169 +101,30 @@ if __name__ == '__main__':
     output_file = sys.argv[4]
 
     hosts = []
-
     if use_xml:
-        # Parse XML output
         print("Parsing XML output...", file=sys.stderr)
         try:
-            root = parse_xml_file(xml_file)
-
-            for host in root.findall('.//host'):
-                hostname = host.get('name')
-
-                # Skip global/summary entries
-                if hostname in ['global', '-']:
-                    continue
-
-                host_data = {
-                    'hostname': hostname,
-                    'num_proc': '',
-                    'num_cores': '',
-                    'mem_total': '',
-                    'mem_used': '',
-                    'load_avg': '',
-                    'arch': '',
-                    'slots': '',
-                    'slots_used': '',
-                    'slots_total': ''
-                }
-
-                # Extract resource values from hostvalue elements
-                for hostvalue in host.findall('.//hostvalue'):
-                    name = hostvalue.get('name')
-                    value = hostvalue.text if hostvalue.text else ''
-
-                    if name == 'num_proc':
-                        host_data['num_proc'] = value
-                    elif name == 'num_cores':
-                        host_data['num_cores'] = value
-                    elif name == 'm_mem_total':
-                        # Memory in bytes, convert to MB
-                        try:
-                            mem_bytes = float(value)
-                            mem_mb = int(mem_bytes / (1024 * 1024))
-                            host_data['mem_total'] = str(mem_mb)
-                        except Exception:
-                            host_data['mem_total'] = value
-                    elif name == 'm_mem_used':
-                        try:
-                            mem_bytes = float(value)
-                            mem_mb = int(mem_bytes / (1024 * 1024))
-                            host_data['mem_used'] = str(mem_mb)
-                        except Exception:
-                            host_data['mem_used'] = value
-                    elif name == 'load_avg':
-                        host_data['load_avg'] = value
-                    elif name == 'arch':
-                        host_data['arch'] = value
-                    elif name == 'slots':
-                        host_data['slots_total'] = value
-                    elif name == 'slots_used':
-                        host_data['slots_used'] = value
-
-                hosts.append(host_data)
-
-        except Exception as e:
+            hosts = parse_qhost_xml(parse_xml_file(xml_file))
+        except (OSError, ValueError, SyntaxError) as e:
+            # ElementTree's ParseError is a SyntaxError; a refused DTD is a ValueError
             print(f"Error parsing XML: {e}", file=sys.stderr)
             print("Falling back to text parsing...", file=sys.stderr)
             use_xml = False
 
     if not use_xml:
-        # Parse text output
         print("Parsing text output...", file=sys.stderr)
         try:
             with open(text_file) as f:
-                lines = f.readlines()
-
-            # Text format has header and data lines
-            # HOSTNAME                ARCH         NCPU NSOC NCOR NTHR  LOAD  MEMTOT  MEMUSE  SWAPTO  SWAPUS
-            # -------------------------------------------------------------------------------
-            # global                  -               -    -    -    -     -       -       -       -       -
-            # host1                   lx-amd64        32   2   16    2  1.05   128.0G    4.5G    16.0G    0.0
-
-            in_data = False
-            for line in lines:
-                line = line.strip()
-
-                # Skip separator lines
-                if line.startswith('---'):
-                    in_data = True
-                    continue
-
-                # Skip empty lines
-                if not line:
-                    continue
-
-                # Skip header
-                if line.startswith('HOSTNAME'):
-                    continue
-
-                # Skip global summary
-                if line.startswith('global'):
-                    continue
-
-                if in_data:
-                    # Parse data line
-                    parts = line.split()
-                    if len(parts) >= 2:
-                        hostname = parts[0]
-                        arch = parts[1] if len(parts) > 1 else ''
-
-                        host_data = {
-                            'hostname': hostname,
-                            'arch': arch,
-                            'num_proc': parts[2] if len(parts) > 2 and parts[2] != '-' else '',
-                            'mem_total': parts[6] if len(parts) > 6 and parts[6] != '-' else '',
-                            'load_avg': parts[5] if len(parts) > 5 and parts[5] != '-' else '',
-                            'slots_total': parts[2] if len(parts) > 2 and parts[2] != '-' else ''  # NCPU
-                        }
-
-                        # Parse memory (format: "128.0G", "8192.0M")
-                        if host_data['mem_total']:
-                            mem_str = host_data['mem_total']
-                            mem_match = re.match(r'([\d.]+)([GMKT])?', mem_str)
-                            if mem_match:
-                                mem_value = float(mem_match.group(1))
-                                mem_unit = mem_match.group(2) if mem_match.group(2) else 'M'
-
-                                # Convert to MB
-                                if mem_unit == 'G':
-                                    mem_mb = int(mem_value * 1024)
-                                elif mem_unit == 'K':
-                                    mem_mb = int(mem_value / 1024)
-                                elif mem_unit == 'T':
-                                    mem_mb = int(mem_value * 1024 * 1024)
-                                else:
-                                    mem_mb = int(mem_value)
-
-                                host_data['mem_total'] = str(mem_mb)
-
-                        hosts.append(host_data)
-
-        except Exception as e:
-            print(f"Error parsing text: {e}", file=sys.stderr)
+                hosts = parse_qhost_text(f)
+        except OSError as e:
+            print(f"Error reading text output: {e}", file=sys.stderr)
 
     print(f"Parsed {len(hosts)} hosts", file=sys.stderr)
 
-    # Write CSV
-    fieldnames = [
-        'hostname', 'num_proc', 'mem_total_mb', 'slots_total',
-        'arch', 'load_avg'
-    ]
-
     with open(output_file, 'w', newline='') as csvfile:
-        writer = csv.DictWriter(csvfile, fieldnames=fieldnames, extrasaction='ignore')
+        writer = csv.DictWriter(csvfile, fieldnames=FIELDNAMES)
         writer.writeheader()
         for host in hosts:
-            # Map fields
-            row = {
-                'hostname': host.get('hostname', ''),
-                'num_proc': host.get('num_proc', host.get('num_cores', '')),
-                'mem_total_mb': host.get('mem_total', '0'),
-                'slots_total': host.get('slots_total', host.get('num_proc', '')),
-                'arch': host.get('arch', ''),
-                'load_avg': host.get('load_avg', '')
-            }
-            writer.writerow(row)
+            writer.writerow(host)
 
     print(f"Wrote {len(hosts)} hosts to {output_file}", file=sys.stderr)

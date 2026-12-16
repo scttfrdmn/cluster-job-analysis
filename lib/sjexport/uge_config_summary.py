@@ -12,25 +12,28 @@ if __name__ == '__main__':
     print(f"Total Execution Hosts: {len(hosts)}")
     print()
 
-    # Count slots (CPUs)
-    total_slots = 0
-    slot_counts = {}
+    # CPUs come from qhost's NCPU / num_proc. Job slots are counted only for
+    # hosts whose qhost -F output reported them.
+    total_cpus = 0
+    cpu_counts = {}
     for host in hosts:
-        slots_str = host['slots_total']
-        if slots_str and slots_str.isdigit():
-            slots = int(slots_str)
-            total_slots += slots
-            slot_counts[slots] = slot_counts.get(slots, 0) + 1
+        cpus_str = host.get('num_proc', '')
+        if cpus_str.isdigit():
+            cpus = int(cpus_str)
+            total_cpus += cpus
+            cpu_counts[cpus] = cpu_counts.get(cpus, 0) + 1
 
-    print(f"Total Slots (CPUs): {total_slots:,}")
+    print(f"Total CPUs: {total_cpus:,}")
+    slots = [int(h['slots_total']) for h in hosts if h.get('slots_total', '').isdigit()]
+    if slots:
+        print(f"Total Slots: {sum(slots):,} ({len(slots)} hosts report slots)")
     print()
 
-    if slot_counts:
-        print("Slots per Host Distribution:")
-        for slots in sorted(slot_counts.keys()):
-            count = slot_counts[slots]
-            total = slots * count
-            print(f"  {slots:3d} slots: {count:4d} hosts = {total:,} total slots")
+    if cpu_counts:
+        print("CPUs per Host Distribution:")
+        for cpus in sorted(cpu_counts.keys()):
+            count = cpu_counts[cpus]
+            print(f"  {cpus:3d} CPUs: {count:4d} hosts = {cpus * count:,} total CPUs")
         print()
 
     # Memory summary

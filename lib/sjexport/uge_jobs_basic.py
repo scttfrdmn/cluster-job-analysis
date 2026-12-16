@@ -2,8 +2,8 @@
 
 import csv
 import sys
-from datetime import datetime
 
+from sjexport.uge_jobs import parse_qacct_date
 from sjexport.units import qacct_mem_mb
 
 FIELDNAMES = [
@@ -43,19 +43,16 @@ def split_qacct_records(lines):
     # Add last record
     if current_record:
         records.append(current_record)
-    return records
+    # A block without a job number (text before the first separator, a
+    # summary) isn't a job.
+    return [r for r in records if r.get('jobnumber')]
 
 
 def parse_uge_date(date_str):
-    """Convert a UGE date to ISO format; '' if not reported, unchanged if not a date."""
-    if not date_str or date_str == '-':
-        return ''
-    # UGE format: "Mon Jan  1 00:00:00 2024"
-    try:
-        dt = datetime.strptime(date_str, '%a %b %d %H:%M:%S %Y')
-        return dt.strftime('%Y-%m-%d %H:%M:%S')
-    except (TypeError, ValueError):
-        return date_str
+    """Convert a qacct date to ISO format, the same way the comprehensive
+    exporter does; '' if not reported or not in a format qacct uses, so a
+    date column never mixes formats."""
+    return parse_qacct_date((date_str or '').strip())
 
 
 def job_output_row(rec, scheduler, scheduler_version):

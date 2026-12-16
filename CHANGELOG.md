@@ -38,6 +38,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `analyze_*.py` and `analyze_cluster_config.sh` scripts that don't exist.
 
 ### Fixed
+- **UGE: `submit_time` and `walltime_used` were always blank.**
+  `export_uge_comprehensive.sh` read `submission_time`, but qacct prints
+  `qsub_time`, and needed two spaces after each key, but qacct puts one after
+  `ru_wallclock`. Times written with an `s` suffix are read. In
+  `export_uge_data.sh`, every date column is now ISO 8601 (other qacct date
+  formats were passed through as they were), and blocks without a
+  `jobnumber`, such as text before the first record, are no longer written as
+  rows with a blank `job_id` (#55).
+- **UGE: `export_uge_cluster_config.sh` wrote the wrong values.** In text
+  mode it assumed the pre-6.2u5 column layout, so on current qhost `load_avg`
+  held the thread count and `mem_total_mb` the load. Columns are now found by
+  header name. In XML mode memory and arch were blank: qhost names them
+  `mem_total` and `arch_string`. `slots_total` was a copy of the CPU count; it
+  now comes from the host's `slots` value in `qhost -F -xml` and is blank when
+  qhost doesn't report one, always so in text mode. The summary counts CPUs
+  from `num_proc` (#55).
 - **PBS: `end_time` was always blank.** The exporters read the record's
   `MM/DD/YYYY HH:MM:SS` timestamp as epoch seconds. They now use the E
   record's `end=` attribute, falling back to that timestamp. `cpus_alloc` now
