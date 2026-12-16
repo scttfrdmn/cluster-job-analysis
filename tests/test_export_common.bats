@@ -31,8 +31,8 @@ mock_cmd() {
 
 mock_all() {
     mock_cmd sacct "$FIXTURES/slurm/sacct_parsable2.txt"
-    mock_cmd bhist "$FIXTURES/lsf/bhist_l.txt"
-    mock_cmd qacct "$FIXTURES/uge/qacct.txt"
+    install_mock_bhist "$MOCK_BIN"
+    install_mock_qacct "$MOCK_BIN"
     mock_cmd condor_history "$FIXTURES/htcondor/condor_history.txt"
     mock_cmd qstat
 }
@@ -279,4 +279,96 @@ MOCK
     run_export export_uge_data.sh 01/15/2024 01/15/2024
     [ "$status" -eq 0 ]
     [[ "$output" == *"./anonymize_cluster_data.sh uge_jobs_with_users_"*" uge_jobs_anonymized.csv uge_mapping.txt"* ]]
+}
+
+# ---------------------------------------------------------------------------
+# UGE qacct query (#46)
+# ---------------------------------------------------------------------------
+
+@test "sje_qacct_time gives qacct's [[CC]YY]MMDDhhmm[.SS] for the whole day" {
+    source "$REPO_ROOT/lib/common.sh"
+    [ "$(sje_qacct_time 01/31/2024 begin)" = 202401310000 ]
+    [ "$(sje_qacct_time 01/31/2024 end)" = 202401312359.59 ]
+}
+
+@test "UGE exporters pass qacct its own time format and ask for per-job records" {
+    mock_all
+    for script in export_uge_data.sh export_uge_comprehensive.sh; do
+        rm -f "$MOCK_BIN/qacct.args" ./*.csv
+        run_export "$script" 01/15/2024 01/31/2024
+        [ "$status" -eq 0 ] || { echo "$script: $output"; return 1; }
+        [ "$(cat "$MOCK_BIN/qacct.args")" = "-b 202401150000 -e 202401312359.59 -j" ]
+        csv=$(ls ./uge_jobs_with_users_*.csv)
+        [ "$(wc -l < "$csv")" -gt 1 ]
+    done
+}
+
+@test "UGE exporter stops with a clear error when qacct fails" {
+    printf '#!/bin/bash\necho "error: cannot read accounting file /site/path" >&2\nexit 1\n' > "$MOCK_BIN/qacct"
+    chmod +x "$MOCK_BIN/qacct"
+    for script in export_uge_data.sh export_uge_comprehensive.sh; do
+        run_export "$script" 01/15/2024 01/15/2024
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"qacct query failed"* ]]
+        # qacct's own message (with its paths) only with VERBOSE=1
+        [[ "$output" != *"/site/path"* ]]
+        run env VERBOSE=1 PATH="$MOCK_BIN:$PATH" bash "$REPO_ROOT/$script" 01/15/2024 01/15/2024
+        [[ "$output" == *"/site/path"* ]]
+    done
+}
+
+# ---------------------------------------------------------------------------
+# LSF bhist and bacct queries (#47)
+# ---------------------------------------------------------------------------
+
+@test "LSF exporters ask bhist for every user's jobs from every event log" {
+    mock_all
+    for script in export_lsf_data.sh export_lsf_comprehensive.sh; do
+        rm -f "$MOCK_BIN/bhist.args" ./*.csv
+        run_export "$script" 2024/01/15 2024/01/31
+        [ "$status" -eq 0 ] || { echo "$script: $output"; return 1; }
+        [ "$(head -1 "$MOCK_BIN/bhist.args")" = "-C 2024/01/15,2024/01/31 -l -n 0 -u all" ]
+        csv=$(ls ./lsf_jobs_with_users_*.csv)
+        [ "$(wc -l < "$csv")" -gt 1 ]
+    done
+}
+
+@test "LSF exporter asks bacct for every user's jobs" {
+    mock_all
+    printf '#!/bin/bash\necho "$*" > "%s/bacct.args"\n' "$MOCK_BIN" > "$MOCK_BIN/bacct"
+    chmod +x "$MOCK_BIN/bacct"
+    run_export export_lsf_comprehensive.sh 2024/01/15 2024/01/31
+    [ "$status" -eq 0 ]
+    [ "$(cat "$MOCK_BIN/bacct.args")" = "-C 2024/01/15,2024/01/31 -l -u all" ]
+}
+
+@test "LSF exporter warns and logs when it can only export the caller's jobs" {
+    cat > "$MOCK_BIN/bhist" <<MOCK
+#!/bin/bash
+if [[ "\$*" == *"-u all"* ]]; then
+    echo "User permission denied" >&2
+    exit 255
+fi
+cat "$FIXTURES/lsf/bhist_l.txt"
+MOCK
+    chmod +x "$MOCK_BIN/bhist"
+    for script in export_lsf_data.sh export_lsf_comprehensive.sh; do
+        rm -f "$SECURITY_LOG"
+        run_export "$script" 2024/01/15 2024/01/15
+        [ "$status" -eq 0 ]
+        [[ "$output" == *"holds only your own jobs"* ]]
+        grep -q "bhist -u all failed" "$SECURITY_LOG"
+    done
+}
+
+@test "LSF exporter treats 'No matching job found' as an empty range" {
+    printf '#!/bin/bash\necho "No matching job found" >&2\nexit 255\n' > "$MOCK_BIN/bhist"
+    chmod +x "$MOCK_BIN/bhist"
+    for script in export_lsf_data.sh export_lsf_comprehensive.sh; do
+        rm -f ./*.csv
+        run_export "$script" 2024/01/15 2024/01/15
+        [ "$status" -eq 0 ] || { echo "$script: $output"; return 1; }
+        [[ "$output" != *"holds only your own jobs"* ]]
+        [[ "$output" == *"Export complete: 0 records"* ]]
+    done
 }

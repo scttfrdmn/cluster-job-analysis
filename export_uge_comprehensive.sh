@@ -123,23 +123,20 @@ echo "Querying accounting database with qacct..."
 echo "This may take several minutes for large date ranges..."
 echo ""
 
-# Run qacct
-# -b begin_time (MM/DD/YYYY format)
-# -e end_time (MM/DD/YYYY format)
-# -j for all jobs (optional job ID filter)
+# qacct -b and -e take [[CC]YY]MMDDhhmm[.SS], not MM/DD/YYYY, and select jobs
+# by start time. -j prints one record per job; without it qacct prints only a
+# usage summary. -j goes last: its job name argument is optional.
+QACCT_BEGIN=$(sje_qacct_time "${START_DATE}" begin)
+QACCT_END=$(sje_qacct_time "${END_DATE}" end)
+QACCT_ERR=$(mktemp)
+trap 'rm -f "$TEMP_FILE" "$PE_CONFIG_FILE" "$QACCT_ERR"' EXIT
 
-qacct -b "${START_DATE}" -e "${END_DATE}" > "${TEMP_FILE}" 2>&1 || {
-
-    echo "ERROR: qacct query failed"
-    echo ""
-    echo "Common issues:"
-    echo "  - SGE_ROOT not set"
-    echo "  - Accounting file not readable"
-    echo "  - Date format incorrect (should be MM/DD/YYYY)"
-    echo ""
-    cat "${TEMP_FILE}"
-    exit 1
-}
+if ! qacct -b "${QACCT_BEGIN}" -e "${QACCT_END}" -j > "${TEMP_FILE}" 2> "${QACCT_ERR}"; then
+    sje_die "qacct query failed. Common causes:
+  - SGE_ROOT or SGE_CELL not set (source your cell's settings.sh)
+  - The accounting file isn't readable by this user
+  - No job started in the range" "$(head -20 "${QACCT_ERR}")"
+fi
 
 echo ""
 

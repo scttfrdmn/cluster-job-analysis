@@ -29,6 +29,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `analyze_*.py` and `analyze_cluster_config.sh` scripts that don't exist.
 
 ### Fixed
+- **UGE: the job exporters didn't work on a real cluster.** They passed qacct
+  `-b`/`-e` dates as `MM/DD/YYYY`, which qacct rejects (it takes
+  `[[CC]YY]MMDDhhmm[.SS]`), and left out `-j`, without which qacct prints a
+  usage summary instead of job records. Dates are now converted, covering the
+  whole first and last day, and `-j` is passed. The command line still takes
+  `MM/DD/YYYY`. A failed qacct now shows its message only with `VERBOSE=1`
+  (#46).
+- **LSF: exports missed jobs.** bhist read only the current `lsb.events`, so
+  rotated history was dropped, and showed only the caller's jobs: `-a` means
+  "finished and unfinished", not "all users". The exporters now run
+  `bhist -u all -n 0` and `bacct -u all`. If `-u all` is refused, the export
+  says it holds only your own jobs and logs a warning. "No matching job found"
+  is an empty export, not a failure (#47).
+- **Tests**: the mock `qacct` and `bhist` now check their arguments like the
+  real commands, which is why #46 and #47 went unnoticed.
 - **PBS**: `export_pbs_comprehensive.sh` skipped compressed accounting files
   (`YYYYMMDD.gz`, `.bz2`): a basic-regex `sed` never removed the suffix. It
   also checked the files only after parsing them, stopped with "unbound

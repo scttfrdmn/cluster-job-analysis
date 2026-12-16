@@ -109,3 +109,67 @@ PYEOF
         return 1
     fi
 }
+
+# ---------------------------------------------------------------------------
+# Mock scheduler commands that check their arguments the way the real ones do,
+# so a wrong flag or date format fails the test instead of passing silently.
+# Each appends its arguments to $dir/<command>.args.
+# ---------------------------------------------------------------------------
+
+# install_mock_qacct <dir> [fixture]
+# Real qacct takes -b/-e as [[CC]YY]MMDDhhmm[.SS] and prints per-job records
+# only with -j; without it, a usage summary.
+install_mock_qacct() {
+    local dir="$1" fixture="${2:-$FIXTURES/uge/qacct.txt}"
+    mkdir -p "$dir"
+    cat > "$dir/qacct" <<MOCK
+#!/bin/bash
+echo "\$*" >> "$dir/qacct.args"
+per_job=0
+while [[ \$# -gt 0 ]]; do
+    case "\$1" in
+        -b|-e)
+            if [[ ! "\$2" =~ ^([0-9]{2})?([0-9]{2})?[0-9]{8}(\.[0-9]{2})?\$ ]]; then
+                echo "error: wrong time format \"\$2\"" >&2
+                exit 1
+            fi
+            shift 2 ;;
+        -j) per_job=1; shift ;;
+        *) echo "error: unknown option \"\$1\"" >&2; exit 1 ;;
+    esac
+done
+if [[ \$per_job -eq 0 ]]; then
+    printf 'Total System Usage\n    WALLCLOCK         UTIME         STIME           CPU             MEMORY                 IO                IOW\n'
+    exit 0
+fi
+cat "$fixture"
+MOCK
+    chmod +x "$dir/qacct"
+}
+
+# install_mock_bhist <dir> [fixture]
+# Prints the fixture only for bhist -C <range> -l -u all -n 0, the call that
+# covers every user and every event log file. Without -u all it prints nothing
+# (the caller has no jobs); without -n 0 it prints nothing (rotated logs).
+install_mock_bhist() {
+    local dir="$1" fixture="${2:-$FIXTURES/lsf/bhist_l.txt}"
+    mkdir -p "$dir"
+    cat > "$dir/bhist" <<MOCK
+#!/bin/bash
+echo "\$*" >> "$dir/bhist.args"
+all_users=0 all_logs=0
+while [[ \$# -gt 0 ]]; do
+    case "\$1" in
+        -C) [[ "\$2" == *,* ]] || { echo "bhist: bad time interval" >&2; exit 1; }; shift 2 ;;
+        -u) [[ "\$2" == all ]] && all_users=1; shift 2 ;;
+        -n) [[ "\$2" == 0 ]] && all_logs=1; shift 2 ;;
+        -l) shift ;;
+        *) echo "bhist: unknown option \$1" >&2; exit 1 ;;
+    esac
+done
+if [[ \$all_users -eq 1 && \$all_logs -eq 1 ]]; then
+    cat "$fixture"
+fi
+MOCK
+    chmod +x "$dir/bhist"
+}

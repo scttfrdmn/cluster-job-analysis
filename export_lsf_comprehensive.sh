@@ -55,17 +55,18 @@ echo ""
 
 TEMP_FILE=$(mktemp)
 BACCT_FILE=$(mktemp)
-trap 'rm -f "$TEMP_FILE" "$BACCT_FILE"' EXIT
+LSF_ERR=$(mktemp)
+trap 'rm -f "$TEMP_FILE" "$BACCT_FILE" "$LSF_ERR"' EXIT
 
-# Export with bhist -l for detailed output
-# -C specifies time range
-# -a includes all users (requires LSF admin privileges)
+# bhist -l over the range, from every event log file (-n 0, in sje_lsf_bhist).
+# -u all exports every user's jobs; by default bhist shows only the caller's.
 echo "Running bhist query..."
-bhist -C "${START_DATE},${END_DATE}" -l -a > "${TEMP_FILE}" 2>&1 || {
-    echo "Warning: bhist -a failed (may need admin privileges)"
-    echo "Trying without -a (only your jobs)..."
-    bhist -C "${START_DATE},${END_DATE}" -l > "${TEMP_FILE}"
-}
+if ! sje_lsf_bhist "${START_DATE}" "${END_DATE}" "${TEMP_FILE}" "${LSF_ERR}" -u all; then
+    echo "WARNING: bhist -u all failed, so this export holds only your own jobs." >&2
+    log_security_event "WARN" "LSF export: bhist -u all failed, exporting the caller's jobs only"
+    sje_lsf_bhist "${START_DATE}" "${END_DATE}" "${TEMP_FILE}" "${LSF_ERR}" \
+        || sje_die "bhist query failed" "$(head -20 "${LSF_ERR}")"
+fi
 
 if [[ "${VERBOSE:-0}" = "1" ]]; then
     echo "================================================================" >&2
@@ -78,10 +79,12 @@ fi
 # If bacct is available, also query it for more detailed resource usage
 if [[ "${HAVE_BACCT}" = true ]]; then
     echo "Running bacct query for resource usage..."
-    bacct -C "${START_DATE},${END_DATE}" -l > "${BACCT_FILE}" 2>&1 || {
+    # bacct -C reads lsb.acct and the archived lsb.acct.N files; -u all
+    # covers every user, not only the caller.
+    if ! bacct -C "${START_DATE},${END_DATE}" -l -u all > "${BACCT_FILE}" 2> "${LSF_ERR}"; then
         echo "Warning: bacct query failed, will use bhist data only"
         HAVE_BACCT=false
-    }
+    fi
 fi
 
 echo ""

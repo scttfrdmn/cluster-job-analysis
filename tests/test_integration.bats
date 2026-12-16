@@ -37,16 +37,9 @@ MOCK
 }
 
 mock_bhist() {
-    local mock_dir="$TEST_DIR/mock_bin"
-    mkdir -p "$mock_dir"
-    # bhist with -a flag falls back silently; provide fixture on stdout
-    cat > "$mock_dir/bhist" << MOCK
-#!/bin/bash
-cat "$FIXTURES/lsf/bhist_l.txt"
-MOCK
-    chmod +x "$mock_dir/bhist"
+    install_mock_bhist "$TEST_DIR/mock_bin"
     # bacct doesn't exist in fixture env, so omit it to trigger the fallback
-    export PATH="$mock_dir:$PATH"
+    export PATH="$TEST_DIR/mock_bin:$PATH"
 }
 
 mock_bhosts_lshosts() {
@@ -69,14 +62,8 @@ MOCK
 }
 
 mock_qacct() {
-    local mock_dir="$TEST_DIR/mock_bin"
-    mkdir -p "$mock_dir"
-    cat > "$mock_dir/qacct" << MOCK
-#!/bin/bash
-cat "$FIXTURES/uge/qacct.txt"
-MOCK
-    chmod +x "$mock_dir/qacct"
-    export PATH="$mock_dir:$PATH"
+    install_mock_qacct "$TEST_DIR/mock_bin"
+    export PATH="$TEST_DIR/mock_bin:$PATH"
 }
 
 mock_qstat() {
