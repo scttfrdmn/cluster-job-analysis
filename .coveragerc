@@ -1,0 +1,15 @@
+# coverage.py settings for ./run_coverage.sh. The exporters don't need
+# coverage.py; only measuring the tests does.
+[run]
+# By package, not path: the bats tests run the scripts from temp directories,
+# where a relative 'source = lib' would match nothing.
+source_pkgs = sjexport
+branch = True
+# The bats suite runs lib/sje.py in many subprocesses, each writing its own
+# data file; run_coverage.sh combines them.
+parallel = True
+
+[report]
+show_missing = True
+skip_empty = True
+precision = 1

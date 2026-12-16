@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Test coverage**: `./run_coverage.sh` measures the Python in `lib/sjexport/`
+  across the unit and bats tests (96% now; it fails below 90%), with
+  `--html` for a report. With kcov installed, `KCOV=1` also measures the shell
+  scripts. CI runs both and uploads the reports as artifacts; see TESTING.md
+  (#4).
 - **Python unit tests** in `tests/unit/`, using the standard library's
   `unittest` (pytest also runs them), with `./run_unit_tests.sh`. They cover
   every job parser (SLURM, LSF, PBS, UGE, HTCondor), the anonymizer (column

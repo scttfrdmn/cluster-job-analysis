@@ -65,6 +65,7 @@ gh project view 24 --owner scttfrdmn
 ├── validation.sh            # Input validation library
 ├── test_exports.sh          # Test harness
 ├── run_unit_tests.sh        # Python unit tests (tests/unit/)
+├── run_coverage.sh          # Python coverage of unit + bats tests (needs coverage)
 ├── security_tests.sh        # Security fuzzing tests
 ├── run_checks.sh            # Run all quality checks
 ├── run_bandit.sh            # Python security scanner
