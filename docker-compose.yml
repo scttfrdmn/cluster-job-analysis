@@ -1,0 +1,47 @@
+# Test environment: see TESTING.md, "Docker". Nothing here talks to a real
+# scheduler; tests/docker/mock-bin holds mock commands that print fixtures.
+#
+#   docker compose run --rm tests        # every test suite on bash 4.4 / Python 3.6
+#   docker compose run --rm lsf          # LSF exporters end to end, then anonymized
+#   docker compose run --rm lsf bash     # a shell with the LSF mocks on PATH
+
+x-image: &image
+  build:
+    context: .
+    dockerfile: tests/docker/Dockerfile
+  image: scheduler-job-export-test
+
+services:
+  tests:
+    <<: *image
+
+  slurm:
+    <<: *image
+    environment:
+      PATH: /repo/tests/docker/mock-bin/slurm:/usr/local/bin:/usr/bin:/bin
+    command: tests/docker/smoke.sh slurm
+
+  lsf:
+    <<: *image
+    environment:
+      PATH: /repo/tests/docker/mock-bin/lsf:/usr/local/bin:/usr/bin:/bin
+    command: tests/docker/smoke.sh lsf
+
+  pbs:
+    <<: *image
+    environment:
+      PATH: /repo/tests/docker/mock-bin/pbs:/usr/local/bin:/usr/bin:/bin
+      PBS_ACCT_DIR: /repo/tests/fixtures/pbs
+    command: tests/docker/smoke.sh pbs
+
+  uge:
+    <<: *image
+    environment:
+      PATH: /repo/tests/docker/mock-bin/uge:/usr/local/bin:/usr/bin:/bin
+    command: tests/docker/smoke.sh uge
+
+  htcondor:
+    <<: *image
+    environment:
+      PATH: /repo/tests/docker/mock-bin/htcondor:/usr/local/bin:/usr/bin:/bin
+    command: tests/docker/smoke.sh htcondor

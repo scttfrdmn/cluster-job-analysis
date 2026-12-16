@@ -70,6 +70,7 @@ gh project view 24 --owner scttfrdmn
 ├── run_checks.sh            # Run all quality checks
 ├── run_bandit.sh            # Python security scanner
 ├── run_shellcheck.sh        # Bash security linter
+├── docker-compose.yml       # Docker test environment (tests/docker/): mocks, no scheduler
 ├── .github/workflows/       # CI/CD workflows
 └── docs/                    # Documentation
 ```

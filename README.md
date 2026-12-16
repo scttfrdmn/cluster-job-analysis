@@ -3,10 +3,10 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.6+-green.svg)](https://www.python.org/)
 [![Bash](https://img.shields.io/badge/Bash-3.2+-orange.svg)](https://www.gnu.org/software/bash/)
-[![Tests](https://img.shields.io/badge/Tests-Passing-brightgreen.svg)](#testing-and-quality-assurance)
 [![Code Style](https://img.shields.io/badge/Code%20Style-Ruff-black.svg)](https://github.com/astral-sh/ruff)
 
 [![Security Checks](https://github.com/scttfrdmn/scheduler-job-export/actions/workflows/security.yml/badge.svg)](https://github.com/scttfrdmn/scheduler-job-export/actions/workflows/security.yml)
+[![Test Matrix](https://github.com/scttfrdmn/scheduler-job-export/actions/workflows/tests.yml/badge.svg)](https://github.com/scttfrdmn/scheduler-job-export/actions/workflows/tests.yml)
 [![Known Vulnerabilities](https://snyk.io/test/github/scttfrdmn/scheduler-job-export/badge.svg)](https://snyk.io/test/github/scttfrdmn/scheduler-job-export)
 
 Scripts for collecting **job history** and **cluster configuration** from HPC schedulers.
@@ -628,6 +628,7 @@ This project implements comprehensive security measures with automated scanning 
 All security checks run automatically on every commit via GitHub Actions:
 
 [![Security Checks](https://github.com/scttfrdmn/scheduler-job-export/actions/workflows/security.yml/badge.svg)](https://github.com/scttfrdmn/scheduler-job-export/actions/workflows/security.yml)
+[![Test Matrix](https://github.com/scttfrdmn/scheduler-job-export/actions/workflows/tests.yml/badge.svg)](https://github.com/scttfrdmn/scheduler-job-export/actions/workflows/tests.yml)
 [![Known Vulnerabilities](https://snyk.io/test/github/scttfrdmn/scheduler-job-export/badge.svg)](https://snyk.io/test/github/scttfrdmn/scheduler-job-export)
 
 **Current Results:**

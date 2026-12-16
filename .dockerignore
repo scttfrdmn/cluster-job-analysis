@@ -1,0 +1,13 @@
+# Keep the test image to the repository's own files
+.git
+.claude
+.venv
+venv
+__pycache__
+.coverage
+.coverage.*
+coverage_html
+coverage_bash
+*.csv
+*.csv.sha256
+*.log

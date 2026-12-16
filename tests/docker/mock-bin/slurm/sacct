@@ -1,0 +1,5 @@
+#!/bin/bash
+# Mock sacct for the Docker test environment (tests/docker): it
+# prints a fixture from tests/fixtures (or $SJE_FIXTURES), whatever it is asked.
+FIXTURES="${SJE_FIXTURES:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../fixtures" && pwd)}"
+cat "${FIXTURES}/slurm/sacct_parsable2.txt"

@@ -116,6 +116,27 @@ CI runs both. The Python job fails below 90%; the kcov job is informational.
 Each job puts its total on the run's summary page and uploads its HTML report
 as an artifact (`coverage-html`, `coverage-bash`). No coverage service gets
 the code or the reports, and there is no badge.
+### Docker
+
+`tests/docker/` is a test environment that needs no scheduler. Its image is
+Rocky Linux 8 (bash 4.4, Python 3.6, the oldest versions the scripts support),
+and `tests/docker/mock-bin/<scheduler>/` holds mock scheduler commands
+(`sacct`, `bhist`, `qacct`, `pbsnodes`, `condor_history`, ...) that print the
+fixtures in `tests/fixtures/`.
+
+```bash
+docker compose run --rm tests        # unit, bats, harness, security and smoke tests
+docker compose run --rm lsf          # LSF exporters end to end, then anonymized
+docker compose run --rm lsf bash     # a shell with only the LSF mocks on PATH
+docker compose run --rm slurm ./export_with_users.sh 2024-01-15 2024-01-15
+```
+
+There is one service per scheduler (`slurm`, `lsf`, `pbs`, `uge`, `htcondor`).
+Each runs `tests/docker/smoke.sh <scheduler>`: every exporter for that
+scheduler on a day of the fixtures, then a check that each CSV has rows, is
+mode 600 and has its checksum, then the anonymizer on the job CSV. The smoke
+test also runs without Docker (`tests/docker/smoke.sh all`). Rebuild the image
+after changing files (`docker compose build`).
 
 ## Running Python Linting
 
@@ -270,6 +291,17 @@ See `.github/workflows/security.yml` for the complete CI/CD configuration.
 4. **Security fuzzing:** Injection attack tests
 5. **Test harness:** Full test suite
 6. **Snyk:** Dependency vulnerability scanning (main branch only)
+
+### Test matrix
+
+`.github/workflows/tests.yml` runs on the same events:
+- **Python versions:** the unit tests on Python 3.6, 3.8, 3.10, 3.12 and 3.13,
+  each in the `python:<version>-slim` image
+- **Schedulers:** one job per scheduler that runs its service from the Docker
+  environment (`docker compose run --rm <scheduler>`)
+- **Rocky Linux 8:** every test suite in the Docker image
+
+The README's Test Matrix badge shows this workflow's result on `main`.
 
 **Viewing results:**
 - GitHub Actions tab shows all workflow runs
