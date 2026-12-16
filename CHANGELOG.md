@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-15
+
 ### Added
 - **Test coverage**: `./run_coverage.sh` measures the Python in `lib/sjexport/`
   across the unit and bats tests (96% now; it fails below 90%), with
