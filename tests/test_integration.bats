@@ -112,6 +112,26 @@ MOCK
     [[ "$header" == *"node_type"* ]]
 }
 
+@test "SLURM export_with_users: GPU usage from the step rows (#24)" {
+    local mock_dir="$TEST_DIR/mock_bin"
+    mkdir -p "$mock_dir"
+    cat > "$mock_dir/sacct" << MOCK
+#!/bin/bash
+printf '%s\n' "\$@" > "$TEST_DIR/sacct.args"
+cat "$FIXTURES/slurm/sacct_gpu_usage.txt"
+MOCK
+    chmod +x "$mock_dir/sacct"
+    PATH="$mock_dir:$PATH" bash "$REPO_ROOT/export_with_users.sh" 2024-01-15 2024-01-15 >/dev/null 2>&1
+    grep -q 'TRESUsageInMax' "$TEST_DIR/sacct.args"
+    csv_file=$(ls slurm_jobs_with_users_*.csv | head -1)
+    run python3 -I -c '
+import csv, sys
+for r in csv.DictReader(open(sys.argv[1])):
+    print(r["job_id"], r["gpu_util_max"] or "-", r["gpu_mem_max_mb"] or "-")' "$csv_file"
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(printf '5001 100 38888\n5002 388 144876\n5003 - -\n5004 0 0\n5005 - -')" ]
+}
+
 @test "SLURM export_with_users: rejects injection in start date" {
     run bash "$REPO_ROOT/export_with_users.sh" '$(whoami)' 2024-01-15
     [ "$status" -ne 0 ]

@@ -90,7 +90,7 @@ if [[ "${SJE_INCREMENTAL}" == 1 ]]; then
 fi
 echo "Querying SLURM accounting database..."
 sacct -a \
-  --format=User,Group,Account,JobID,JobIDRaw,JobName,ReqCPUS,ReqMem,NNodes,NodeList,Submit,Eligible,Start,End,ExitCode,State,Reason,MaxRSS,TRESUsageInTot,TotalCPU,Elapsed,TimelimitRaw,AllocCPUS,Partition,QOS,Priority,Reservation,AllocTRES,ReqTRES \
+  --format=User,Group,Account,JobID,JobIDRaw,JobName,ReqCPUS,ReqMem,NNodes,NodeList,Submit,Eligible,Start,End,ExitCode,State,Reason,MaxRSS,TRESUsageInTot,TotalCPU,Elapsed,TimelimitRaw,AllocCPUS,Partition,QOS,Priority,Reservation,AllocTRES,ReqTRES,TRESUsageInMax \
   --starttime "${START_DATE}" \
   --endtime "${END_DATE}T23:59:59" \
   ${SACCT_STATES[@]+"${SACCT_STATES[@]}"} \

@@ -1,11 +1,12 @@
 """sjexport.slurm_jobs: sacct --parsable2 parsing."""
+import os
 import unittest
 from datetime import datetime
 
 from sjexport import slurm_jobs as sj
 
 HEADER = ['JobID', 'JobIDRaw', 'JobName', 'State', 'Start', 'Submit',
-          'MaxRSS', 'TRESUsageInTot', 'TotalCPU', 'Elapsed']
+          'MaxRSS', 'TRESUsageInTot', 'TotalCPU', 'Elapsed', 'TRESUsageInMax']
 
 
 def line(**values):
@@ -181,6 +182,32 @@ class StepMergeTest(unittest.TestCase):
         self.assertIsNone(jobs[1]['max_rss'])
         self.assertEqual(stats['orphan_steps'], 0)
 
+    def test_gpu_usage_is_the_largest_step_peak(self):
+        jobs, _stats = self.jobs([
+            line(JobID='100'),
+            line(JobID='100.batch', TRESUsageInMax='cpu=1,gres/gpumem=493120K,gres/gpuutil=3,mem=2M'),
+            line(JobID='100.0', TRESUsageInMax='gres/gpumem=151914335436,gres/gpuutil=388'),
+            line(JobID='100.extern', TRESUsageInMax='gres/gpumem=0,gres/gpuutil=0'),
+            line(JobID='101'),
+            line(JobID='101.batch', TRESUsageInMax='cpu=1,mem=2M'),
+            line(JobID='102'),
+            line(JobID='102.batch', TRESUsageInMax='gres/gpumem=0,gres/gpuutil=0'),
+        ])
+        self.assertEqual(jobs[0]['gpu_util'], 388.0)
+        self.assertAlmostEqual(jobs[0]['gpu_mem'], 151914335436 / 1048576)
+        # Not recorded: blank. Recorded as 0: 0.
+        self.assertIsNone(jobs[1]['gpu_util'])
+        self.assertIsNone(jobs[1]['gpu_mem'])
+        self.assertEqual((jobs[2]['gpu_util'], jobs[2]['gpu_mem']), (0.0, 0.0))
+
+    def test_unreadable_gpu_values_are_skipped(self):
+        jobs, _stats = self.jobs([
+            line(JobID='100'),
+            line(JobID='100.batch', TRESUsageInMax='gres/gpumem=lots,gres/gpuutil=-1'),
+        ])
+        self.assertIsNone(jobs[0]['gpu_util'])
+        self.assertIsNone(jobs[0]['gpu_mem'])
+
     def test_array_and_het_job_steps(self):
         jobs, _stats = self.jobs([
             line(JobID='123_4'), line(JobID='123_4.batch', MaxRSS='3M'),
@@ -250,6 +277,36 @@ class BuildRecordTest(unittest.TestCase):
         ctx = sj.new_context('slurm', '20.11.9')
         rec = sj.build_record({'row': {'ReqMem': '4000M'}, 'max_rss': None, 'mem_total': None}, ctx)
         self.assertEqual((rec['mem_req'], rec['mem_req_basis']), ('4000M', ''))
+
+
+
+class GpuUsageFixtureTest(unittest.TestCase):
+    """tests/fixtures/slurm/sacct_gpu_usage.txt, through the whole parser (#24)."""
+
+    def test_fixture(self):
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'fixtures', 'slurm',
+                            'sacct_gpu_usage.txt')
+        with open(path) as fh:
+            header = fh.readline().rstrip('\n').split('|')
+            ctx = sj.new_context()
+            records = {r['job_id']: r for r in
+                       (sj.build_record(job, ctx) for job in sj.iter_jobs(fh, header, ctx['stats']))}
+        got = {k: (r['gpu_count'], r['gpu_util_max'], r['gpu_mem_max_mb']) for k, r in records.items()}
+        self.assertEqual(got, {
+            '5001': ('1', '100', '38888'),     # the published step line
+            '5002': ('4', '388', '144876'),    # summed over 4 GPUs; bare bytes
+            '5003': ('1', '', ''),             # GPU job, no usage keys
+            '5004': ('1', '0', '0'),           # idle: Slurm recorded 0
+            '5005': ('', '', ''),              # CPU only
+        })
+
+
+class FormatNumberTest(unittest.TestCase):
+    def test_format_number(self):
+        self.assertEqual(sj.format_number(None), '')
+        self.assertEqual(sj.format_number(100.0), '100')
+        self.assertEqual(sj.format_number(12.345), '12.35')
+        self.assertEqual(sj.format_number(0.0), '0')
 
 
 if __name__ == '__main__':
