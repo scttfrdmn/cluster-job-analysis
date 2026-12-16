@@ -29,9 +29,9 @@ if command -v sinfo &> /dev/null; then
     echo "✓ Found SLURM"
     FOUND_SCHEDULER=true
 
-    sinfo -N -o "%N,%c,%m,%G,%P,%T,%C" --noheader > "${OUTPUT_DIR}/slurm_nodes.tmp"
-    echo "NodeName,CPUs,Memory,Gres,Partition,State,CPUAllocation" > "${OUTPUT_DIR}/slurm_config.csv"
-    cat "${OUTPUT_DIR}/slurm_nodes.tmp" >> "${OUTPUT_DIR}/slurm_config.csv"
+    # Split on "|": GRES (%G) holds commas when a node has several
+    sinfo -N --noheader -o "%N|%c|%m|%G|%P|%T|%C" > "${OUTPUT_DIR}/slurm_nodes.tmp"
+    sje_python slurm_config "${OUTPUT_DIR}/slurm_nodes.tmp" "${OUTPUT_DIR}/slurm_config.csv"
     rm "${OUTPUT_DIR}/slurm_nodes.tmp"
 
     echo "  Exported: ${OUTPUT_DIR}/slurm_config.csv"

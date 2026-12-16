@@ -12,7 +12,8 @@ load_validation() {
 sje_module_for() {
     case "$1:$2" in
         export_with_users.sh:1) echo slurm_jobs ;;
-        export_slurm_cluster_config.sh:1) echo slurm_config_summary ;;
+        export_slurm_cluster_config.sh:1) echo slurm_config ;;
+        export_slurm_cluster_config.sh:2) echo slurm_config_summary ;;
         export_lsf_comprehensive.sh:1) echo lsf_jobs ;;
         export_lsf_data.sh:1) echo lsf_jobs_basic ;;
         export_lsf_cluster_config.sh:1) echo lsf_config ;;
@@ -26,9 +27,10 @@ sje_module_for() {
         export_uge_cluster_config.sh:1) echo uge_config ;;
         export_uge_cluster_config.sh:2) echo uge_config_summary ;;
         export_htcondor_data.sh:1) echo htcondor_jobs ;;
-        export_cluster_configs_all.sh:1) echo bundle_uge_config ;;
-        export_cluster_configs_all.sh:2) echo bundle_pbs_config ;;
-        export_cluster_configs_all.sh:3) echo bundle_lsf_config ;;
+        export_cluster_configs_all.sh:1) echo slurm_config ;;
+        export_cluster_configs_all.sh:2) echo bundle_uge_config ;;
+        export_cluster_configs_all.sh:3) echo bundle_pbs_config ;;
+        export_cluster_configs_all.sh:4) echo bundle_lsf_config ;;
         anonymize_cluster_data.sh:1) echo anonymize ;;
         *) return 1 ;;
     esac

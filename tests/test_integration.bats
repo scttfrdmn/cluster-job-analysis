@@ -276,6 +276,88 @@ PYEOF
 }
 
 # ---------------------------------------------------------------------------
+# SLURM and PBS cluster config exporters (#62)
+# ---------------------------------------------------------------------------
+
+# mock_config_command <name> <fixture>: prints the fixture, whatever the arguments
+mock_config_command() {
+    mkdir -p "$TEST_DIR/mock_bin"
+    printf '#!/bin/bash\necho "$*" > "%s/%s.args"\ncat "%s"\n' \
+        "$TEST_DIR/mock_bin" "$1" "$2" > "$TEST_DIR/mock_bin/$1"
+    chmod +x "$TEST_DIR/mock_bin/$1"
+}
+
+@test "SLURM export_slurm_cluster_config: GRES with commas stays in its column" {
+    mock_config_command sinfo "$FIXTURES/slurm/sinfo_nodes.txt"
+    PATH="$TEST_DIR/mock_bin:$PATH" run bash "$REPO_ROOT/export_slurm_cluster_config.sh"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TEST_DIR/mock_bin/sinfo.args")" = '-N --noheader -o %N|%c|%m|%G|%P|%T|%C' ]
+    csv_file=$(ls slurm_cluster_config_*.csv | head -1)
+    assert_csv_rows "$csv_file" 8
+    assert_csv_field "$csv_file" 3 Gres "gpu:a100:4(S:0-1),shard:8"
+    assert_csv_field "$csv_file" 3 Partition gpu
+    assert_csv_field "$csv_file" 3 State allocated
+    [ "$(stat -c %a "$csv_file" 2>/dev/null || stat -f %Lp "$csv_file")" = "600" ]
+}
+
+@test "SLURM export_slurm_cluster_config: nodes counted once, partitions per node" {
+    mock_config_command sinfo "$FIXTURES/slurm/sinfo_nodes.txt"
+    PATH="$TEST_DIR/mock_bin:$PATH" run bash "$REPO_ROOT/export_slurm_cluster_config.sh"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Total Nodes: 6"* ]]
+    [[ "$output" == *"Total CPUs: 304"* ]]
+    [[ "$output" =~ compute\ +:\ +3\ nodes,\ +192\ CPUs ]]
+    [[ "$output" =~ long\ +:\ +2\ nodes,\ +128\ CPUs ]]
+}
+
+@test "SLURM export_slurm_cluster_config: a failed sinfo stops the export" {
+    mkdir -p "$TEST_DIR/mock_bin"
+    printf '#!/bin/bash\necho "slurm_load_partitions: Unable to contact slurm controller" >&2\nexit 1\n' \
+        > "$TEST_DIR/mock_bin/sinfo"
+    chmod +x "$TEST_DIR/mock_bin/sinfo"
+    PATH="$TEST_DIR/mock_bin:$PATH" run bash "$REPO_ROOT/export_slurm_cluster_config.sh"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"sinfo failed"* ]]
+}
+
+@test "PBS export_pbs_cluster_config: PBS Pro nodes" {
+    mock_config_command pbsnodes "$FIXTURES/pbs/pbsnodes.txt"
+    PATH="$TEST_DIR/mock_bin:$PATH" run bash "$REPO_ROOT/export_pbs_cluster_config.sh"
+    [ "$status" -eq 0 ]
+    csv_file=$(ls pbs_cluster_config_*.csv | head -1)
+    assert_csv_rows "$csv_file" 5
+    assert_csv_field "$csv_file" 1 cpus 32
+    assert_csv_field "$csv_file" 1 memory_mb 262144
+    assert_csv_field "$csv_file" 1 node_type gpu
+    assert_csv_field "$csv_file" 5 state_simplified down
+    [[ "$output" == *"Total CPUs: 264"* ]]
+}
+
+@test "PBS export_pbs_cluster_config: Torque memory from status, nothing made up" {
+    mock_config_command pbsnodes "$FIXTURES/pbs/pbsnodes_torque.txt"
+    PATH="$TEST_DIR/mock_bin:$PATH" run bash "$REPO_ROOT/export_pbs_cluster_config.sh"
+    [ "$status" -eq 0 ]
+    csv_file=$(ls pbs_cluster_config_*.csv | head -1)
+    assert_csv_rows "$csv_file" 3
+    assert_csv_field "$csv_file" 1 memory_mb 64299
+    assert_csv_field "$csv_file" 2 gpus 4
+    assert_csv_field "$csv_file" 2 properties "gpu,v100"
+    assert_csv_field "$csv_file" 3 memory_mb ""
+    assert_csv_field "$csv_file" 3 state_simplified down
+}
+
+@test "PBS export_pbs_cluster_config: pbsnodes errors are not read as nodes" {
+    mkdir -p "$TEST_DIR/mock_bin"
+    printf '#!/bin/bash\necho "pbsnodes: Server has no node list" >&2\ncat "%s"\n' \
+        "$FIXTURES/pbs/pbsnodes.txt" > "$TEST_DIR/mock_bin/pbsnodes"
+    chmod +x "$TEST_DIR/mock_bin/pbsnodes"
+    PATH="$TEST_DIR/mock_bin:$PATH" run bash "$REPO_ROOT/export_pbs_cluster_config.sh"
+    [ "$status" -eq 0 ]
+    csv_file=$(ls pbs_cluster_config_*.csv | head -1)
+    assert_csv_rows "$csv_file" 5
+}
+
+# ---------------------------------------------------------------------------
 # UGE: export_uge_cluster_config.sh (#55)
 # ---------------------------------------------------------------------------
 
@@ -388,6 +470,15 @@ mock_command() {
 run_bundle() {
     PATH="$TEST_DIR/mock_bin:$PATH" run bash "$REPO_ROOT/export_cluster_configs_all.sh" < /dev/null
     bundle_dir=$(ls -d "$TEST_DIR"/cluster_configs_* 2>/dev/null | head -1)
+}
+
+@test "cluster configs bundle: SLURM GRES with commas stays in its column" {
+    mock_command sinfo "$FIXTURES/slurm/sinfo_nodes.txt"
+    run_bundle
+    [ "$status" -eq 0 ]
+    assert_csv_rows "$bundle_dir/slurm_config.csv" 8
+    assert_csv_field "$bundle_dir/slurm_config.csv" 3 Gres "gpu:a100:4(S:0-1),shard:8"
+    assert_csv_field "$bundle_dir/slurm_config.csv" 3 State allocated
 }
 
 @test "cluster configs bundle: UGE hosts parsed from qhost XML" {

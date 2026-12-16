@@ -25,13 +25,16 @@ fi
 
 echo "Querying cluster configuration..."
 
-# Export with sinfo - shows ALL nodes regardless of whether they ran jobs
-sinfo -N -o "%N,%c,%m,%G,%P,%T,%C" --noheader > "${OUTPUT_FILE}.tmp"
+TEMP_FILE=$(mktemp)
+SINFO_ERR=$(mktemp)
+trap 'rm -f "$TEMP_FILE" "$SINFO_ERR"' EXIT
 
-# Add header
-echo "NodeName,CPUs,Memory,Gres,Partition,State,CPUAllocation" > "${OUTPUT_FILE}"
-cat "${OUTPUT_FILE}.tmp" >> "${OUTPUT_FILE}"
-rm "${OUTPUT_FILE}.tmp"
+# sinfo -N lists ALL nodes, whether or not they ran jobs, once per partition.
+# Fields are split on "|": %G (GRES) holds commas when a node has several.
+if ! sinfo -N --noheader -o "%N|%c|%m|%G|%P|%T|%C" > "${TEMP_FILE}" 2> "${SINFO_ERR}"; then
+    sje_die "sinfo failed" "$(head -20 "${SINFO_ERR}")"
+fi
+sje_python slurm_config "${TEMP_FILE}" "${OUTPUT_FILE}"
 
 echo ""
 echo "Cluster configuration exported!"

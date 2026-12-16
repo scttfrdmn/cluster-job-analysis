@@ -38,6 +38,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `analyze_*.py` and `analyze_cluster_config.sh` scripts that don't exist.
 
 ### Fixed
+- **SLURM and PBS: the cluster config exporters wrote broken or made-up
+  values** (#62).
+  - `export_slurm_cluster_config.sh` split sinfo's fields on commas, but GRES
+    holds commas when a node has several (`gpu:a100:4,shard:8`), so those rows
+    gained columns and Partition and State moved. The CSV is now written by
+    `lib/sjexport/slurm_config.py`, also for `export_cluster_configs_all.sh`.
+    A node in several partitions was counted only in the last one. A failed
+    sinfo now stops the export.
+  - `export_pbs_cluster_config.sh` wrote `1` for a missing CPU count, `0` for
+    missing memory and `unknown` for a missing state (#25). It never read
+    Torque's memory, which is in the `status` line (`physmem`). PBS Pro sizes
+    without a unit were taken as kb (they are bytes), and decimals and `tb`
+    were not read. pbsnodes error messages became nodes in the CSV. The
+    summary could crash on a GPU count that wasn't a number.
 - **HTCondor: `account` and `group` were blank for jobs with only
   `AcctGroup`.** condor_history prints `undefined` for a missing
   `AccountingGroup`, which stopped the fallback to `AcctGroup`. `group` is now
