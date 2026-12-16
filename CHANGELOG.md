@@ -38,6 +38,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `analyze_*.py` and `analyze_cluster_config.sh` scripts that don't exist.
 
 ### Fixed
+- **LSF: the job exporters didn't read real `bhist -l` output.** They looked
+  for `Key: value` lines (`Submitted Time:`, `Exit Code:`, `Execution Hosts:`)
+  that bhist doesn't print, so on a cluster only `job_id`, `user`, `job_name`
+  and `mem_used` were filled. They now read what bhist prints: the job header,
+  the timed events (submission with its tasks, queue and `rusage[mem=...]`;
+  dispatch with its hosts; the end with its exit code and CPU time),
+  `MAX MEM`, and the `RUN` column of the time summary for `walltime_used`.
+  Lines wrapped at 80 columns are joined, and times without a year (bhist's
+  default) get one from the weekday and the end of the date range; the
+  exporters also set `LSB_DISPLAY_YEAR=Y`. Also fixed (#56):
+  - Jobs whose name contains `SUMMARY` were dropped, and so were array
+    elements (`Job <1004[2]>`).
+  - `bacct -l` output was fetched and ignored. It now fills in what bhist left
+    blank, and adds jobs whose events have rotated out of `lsb.events`.
+  - `export_lsf_data.sh` left `user`, `job_name`, `exit_status` and `status`
+    blank and wrote `1` for missing `cpus` and `nodes` (#25).
+  - `nodelist` keeps bhist's host order instead of changing from run to run.
+  - `qos` is the job's service class, and is no longer a copy of the project.
 - **UGE: `submit_time` and `walltime_used` were always blank.**
   `export_uge_comprehensive.sh` read `submission_time`, but qacct prints
   `qsub_time`, and needed two spaces after each key, but qacct puts one after

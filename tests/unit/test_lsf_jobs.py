@@ -1,276 +1,288 @@
-"""sjexport.lsf_jobs: bhist -l parsing."""
+"""sjexport.lsf_jobs: bhist -l and bacct -l parsing."""
 import os
 import unittest
+from datetime import datetime
 
 from sjexport.lsf_jobs import (
     FIELDNAMES,
-    apply_bhist_field,
+    apply_event,
+    guess_year,
     job_output_row,
-    lsf_elapsed_seconds,
     lsf_mem_mb,
+    merge_accounting,
+    ordered_hosts,
     parse_bhist_records,
     parse_job_header,
     parse_lsf_date,
-    split_bhist_field,
+    range_end,
+    rusage_mem,
+    unwrap_lines,
 )
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'fixtures', 'lsf')
+REF = datetime(2024, 1, 16)
 
 
-def fields(*lines):
-    """Apply 'Key: value' lines to a new record and return it."""
+def fixture(name):
+    with open(os.path.join(FIXTURES, name)) as f:
+        return parse_bhist_records(f, REF)
+
+
+def events(*lines):
+    """Apply 'time: event' pairs to a new record and return it."""
     record = {}
-    for line in lines:
-        apply_bhist_field(record, *split_bhist_field(line))
+    for when, what in lines:
+        apply_event(record, when, what, REF)
     return record
 
 
 class ParseLsfDateTest(unittest.TestCase):
-    def test_lsf_10_date(self):
+    def test_with_year(self):
         self.assertEqual(parse_lsf_date('Mon Jan 15 08:00:00 2024'), '2024-01-15 08:00:00')
-
-    def test_space_padded_day(self):
         self.assertEqual(parse_lsf_date('Mon Jan  1 09:00:00 2024'), '2024-01-01 09:00:00')
         self.assertEqual(parse_lsf_date('Jan  5 08:00:00 2024'), '2024-01-05 08:00:00')
 
     def test_without_seconds(self):
         self.assertEqual(parse_lsf_date('Fri Jan  5 08:01 2024'), '2024-01-05 08:01:00')
-        self.assertEqual(parse_lsf_date('Jan 5 08:01 2024'), '2024-01-05 08:01:00')
 
     def test_numeric_dates(self):
         self.assertEqual(parse_lsf_date('2024/01/05 09:00:00'), '2024-01-05 09:00:00')
         self.assertEqual(parse_lsf_date('2024-01-06 10:00:00'), '2024-01-06 10:00:00')
 
+    def test_year_from_the_weekday(self):
+        # bhist's default: no year. Jan 15 was a Monday in 2018 and 2024.
+        self.assertEqual(parse_lsf_date('Mon Jan 15 08:00:00', REF), '2024-01-15 08:00:00')
+        self.assertEqual(parse_lsf_date('Mon Jan 15 08:00:00', datetime(2023, 6, 1)),
+                         '2018-01-15 08:00:00')
+        self.assertEqual(parse_lsf_date('Sun Dec 31 23:50:00', REF), '2023-12-31 23:50:00')
+
+    def test_year_without_a_weekday_is_the_latest_before_the_range_end(self):
+        self.assertEqual(parse_lsf_date('Dec 20 10:00:00', REF), '2023-12-20 10:00:00')
+        self.assertEqual(parse_lsf_date('Jan 10 10:00:00', REF), '2024-01-10 10:00:00')
+
     def test_not_reported_or_unreadable_is_blank(self):
-        for value in ('', '  ', '-', 'Not available', 'Unknown', 'soon', 'Mon Jan 15 08:00:00'):
-            self.assertEqual(parse_lsf_date(value), '', value)
+        for value in ('', '  ', None, '-', 'Not available', 'Unknown', 'soon',
+                      'Xyz Jan 15 08:00:00', 'Mon Foo 15 08:00:00', 'Mon Jan 32 08:00:00 2024'):
+            self.assertEqual(parse_lsf_date(value, REF), '', value)
+
+
+class GuessYearTest(unittest.TestCase):
+    def test_leap_day(self):
+        self.assertEqual(guess_year(2, 29, 0, REF), 2016)                  # a Monday
+        self.assertEqual(guess_year(2, 29, 3, datetime(2024, 3, 1)), 2024)  # a Thursday
+
+    def test_up_to_a_week_after_the_range_end(self):
+        self.assertEqual(guess_year(1, 20, None, REF), 2024)
+        self.assertEqual(guess_year(1, 30, None, REF), 2023)
+
+
+class RangeEndTest(unittest.TestCase):
+    def test_end_of_the_given_day(self):
+        self.assertEqual(range_end('2024/01/15'), datetime(2024, 1, 16))
+
+    def test_missing_or_unreadable_is_now(self):
+        for value in (None, '', '01/15/2024'):
+            self.assertLess(abs((range_end(value) - datetime.now()).total_seconds()), 60)
 
 
 class LsfMemMbTest(unittest.TestCase):
-    def test_mb_with_and_without_unit(self):
-        self.assertEqual(lsf_mem_mb('44171 MB'), '44171')
-        self.assertEqual(lsf_mem_mb('44171MB'), '44171')
-        self.assertEqual(lsf_mem_mb('44171'), '44171')
+    def test_bhist_units(self):
         self.assertEqual(lsf_mem_mb('44171 Mbytes'), '44171')
+        self.assertEqual(lsf_mem_mb('7.8 Gbytes'), str(int(7.8 * 1024)))
+        self.assertEqual(lsf_mem_mb('2048 Kbytes'), '2')
+        self.assertEqual(lsf_mem_mb('1 Tbytes'), str(1024 * 1024))
 
-    def test_other_units_are_1024_based(self):
-        self.assertEqual(lsf_mem_mb('43.1 GB'), '44134')
-        self.assertEqual(lsf_mem_mb('44 Gbytes'), '45056')
-        self.assertEqual(lsf_mem_mb('2048 KB'), '2')
-        self.assertEqual(lsf_mem_mb('1 TB'), '1048576')
+    def test_bacct_units_and_bare_numbers(self):
+        self.assertEqual(lsf_mem_mb('43G'), str(43 * 1024))
+        self.assertEqual(lsf_mem_mb('0K'), '0')
+        self.assertEqual(lsf_mem_mb('512'), '512')
 
     def test_no_number_is_blank(self):
-        for value in ('', '-', 'MB'):
+        for value in ('', None, '-', 'MB', '.'):
             self.assertEqual(lsf_mem_mb(value), '', value)
 
 
-class LsfElapsedSecondsTest(unittest.TestCase):
-    def test_seconds(self):
-        self.assertEqual(lsf_elapsed_seconds('99.9 sec'), '99')
-        self.assertEqual(lsf_elapsed_seconds('312 sec.'), '312')
+class UnwrapLinesTest(unittest.TestCase):
+    def test_continuations_are_joined_without_adding_spaces(self):
+        lines = ['Mon Jan 15 08:00:00: Submitted from host <login01>, to Queue <gpu>, CWD <$HO\n',
+                 ' ' * 21 + 'ME>, 16 Task(s);\n',
+                 'Mon Jan 15 08:05:12: Starting (Pid 1); \n']
+        self.assertEqual(list(unwrap_lines(lines)), [
+            'Mon Jan 15 08:00:00: Submitted from host <login01>, to Queue <gpu>, CWD <$HOME>, 16 Task(s);',
+            'Mon Jan 15 08:05:12: Starting (Pid 1);'])
 
-    def test_hh_mm_ss(self):
-        self.assertEqual(lsf_elapsed_seconds('01:02:03'), '3723')
-        self.assertEqual(lsf_elapsed_seconds('0:0:59.9'), '59')
+    def test_a_space_at_the_break_is_kept(self):
+        lines = ['Job <1>, User <a>, Command \n', ' ' * 21 + '<x>\n', ' ' * 21 + ' y\n']
+        self.assertEqual(list(unwrap_lines(lines)), ['Job <1>, User <a>, Command <x> y'])
 
-    def test_unreadable_is_blank(self):
-        for value in ('', 'soon', '1:2', 'aa:bb:cc', 'about sec'):
-            self.assertEqual(lsf_elapsed_seconds(value), '', value)
+    def test_shallower_indents_are_their_own_lines(self):
+        self.assertEqual(list(unwrap_lines(['MEMORY USAGE:\n', '  PEND  RUN\n'])),
+                         ['MEMORY USAGE:', '  PEND  RUN'])
 
 
 class ParseJobHeaderTest(unittest.TestCase):
-    def test_id_user_and_name(self):
-        line = ('Job <1001>, Job Name <train_model>, User <alice>, Project <proj_a>, '
-                'Application <default>, Command <python train.py>')
-        self.assertEqual(parse_job_header(line),
-                         {'job_id': '1001', 'user': 'alice', 'job_name': 'train_model'})
+    def test_fields(self):
+        self.assertEqual(
+            parse_job_header('Job <1001>, Job Name <train>, User <alice>, Project <proj_a>, '
+                             'User Group <physics>, Service Class <gold>, Job Priority <50>, '
+                             'Command <run>'),
+            {'job_id': '1001', 'job_name': 'train', 'user': 'alice', 'account': 'proj_a',
+             'group': 'physics', 'qos': 'gold', 'priority': '50'})
 
-    def test_missing_parts_are_left_out(self):
-        self.assertEqual(parse_job_header('Job <3004>, User <kim>'),
-                         {'job_id': '3004', 'user': 'kim'})
-        self.assertEqual(parse_job_header('Job <abc>, Job Name <noid>'), {'job_name': 'noid'})
+    def test_bacct_status_and_queue(self):
+        self.assertEqual(parse_job_header('Job <7>, User <a>, Status <EXIT>, Queue <normal>, Command <x>'),
+                         {'job_id': '7', 'user': 'a', 'status': 'EXIT', 'queue': 'normal'})
 
+    def test_array_element(self):
+        self.assertEqual(parse_job_header('Job <1004[2]>, Job Name <sweep[1-4]>')['job_id'], '1004[2]')
 
-class SplitBhistFieldTest(unittest.TestCase):
-    def test_key_and_value(self):
-        self.assertEqual(split_bhist_field('Queue: gpu'), ('Queue', 'gpu'))
-        self.assertEqual(split_bhist_field('Submitted Time: Mon Jan 15 08:00:00 2024'),
-                         ('Submitted Time', 'Mon Jan 15 08:00:00 2024'))
-        self.assertEqual(split_bhist_field(' RESOURCE USAGE:'), ('RESOURCE USAGE', ''))
+    def test_the_command_is_not_read(self):
+        self.assertEqual(parse_job_header('Job <1>, User <a>, Command <echo User <b>, Queue <q>>'),
+                         {'job_id': '1', 'user': 'a'})
 
-    def test_not_a_field(self):
-        self.assertIsNone(split_bhist_field('no colon here'))
-        self.assertIsNone(split_bhist_field(': starts with a colon'))
-        # Continuation lines are indented 20 or more spaces
-        self.assertIsNone(split_bhist_field(' ' * 20 + 'Queue: gpu'))
-
-    def test_key_shorter_than_40_characters(self):
-        self.assertEqual(split_bhist_field('k' * 39 + ': v'), ('k' * 39, 'v'))
-        self.assertIsNone(split_bhist_field('k' * 40 + ': v'))
+    def test_not_a_header(self):
+        for line in ('Job <abc>, User <a>', 'Mon Jan 15 08:00:00: Job <1> done', ' Job <1>'):
+            self.assertIsNone(parse_job_header(line), line)
 
 
-class ApplyBhistFieldTest(unittest.TestCase):
-    def test_user_and_queue_drop_angle_brackets(self):
-        self.assertEqual(fields('User: <ivy>', 'Queue: <short>'), {'user': 'ivy', 'queue': 'short'})
-        self.assertEqual(fields('User: ivy', 'Queue: short'), {'user': 'ivy', 'queue': 'short'})
+class RusageMemTest(unittest.TestCase):
+    def test_values_as_written(self):
+        self.assertEqual(rusage_mem('rusage[mem=65536,duration=1h] span[hosts=1]'), '65536')
+        self.assertEqual(rusage_mem('rusage[mem=4GB]'), '4GB')
+        self.assertEqual(rusage_mem('rusage[swp=10:mem=4096.00]'), '4096')
+        self.assertEqual(rusage_mem('rusage[mem=1.5g]'), '1.5G')
 
-    def test_project_name_is_account_and_qos(self):
-        self.assertEqual(fields('Project Name: proj_a'), {'account': 'proj_a', 'qos': 'proj_a'})
-
-    def test_service_class_is_qos_only_without_project(self):
-        self.assertEqual(fields('Service Class: sc1')['qos'], 'sc1')
-        self.assertEqual(fields('Project Name: proj_a', 'Service Class: sc1')['qos'], 'proj_a')
-
-    def test_priority_number(self):
-        self.assertEqual(fields('Priority: 50.5 high')['priority'], '50.5')
-        self.assertNotIn('priority', fields('Priority: high'))
-
-    def test_processors_requested(self):
-        self.assertEqual(fields('Processors Requested: 16 Task(s)')['cpus_req'], '16')
-        self.assertEqual(fields('Processors Requested: 8 Processors')['cpus_req'], '8')
-        self.assertEqual(fields('Processors Requested: 2')['cpus_req'], '2')
-        self.assertNotIn('cpus_req', fields('Processors Requested: lots'))
-
-    def test_requested_resources(self):
-        record = fields('Requested Resources: rusage[mem=65536,duration=1h] span[hosts=1]')
-        self.assertEqual(record['mem_req'], '65536')
-        self.assertEqual(record['nodes'], '1')
-        self.assertEqual(record['span'], 'hosts=1')
-        record = fields('Requested Resources: select[mem>100] rusage[mem=4000:duration=5]')
-        self.assertEqual(record['mem_req'], '4000')
-        self.assertNotIn('nodes', record)
-
-    def test_execution_hosts_counts_each_host_once(self):
-        record = fields('Execution Hosts: <h1>*4 <h2>*4 <h3>*2 <h1>*1')
-        self.assertEqual(sorted(record['nodelist'].split(',')), ['h1', 'h2', 'h3'])
-        self.assertEqual(record['nodes'], '3')
-
-    def test_execution_hosts_replace_requested_host_count(self):
-        record = fields('Requested Resources: span[hosts=1]', 'Execution Hosts: <a>*2 <b>*2')
-        self.assertEqual(record['nodes'], '2')
-
-    def test_memory_used(self):
-        self.assertEqual(fields('MAX MEM: 44171 MB')['mem_used'], '44171')
-        # LSF 9.x name
-        self.assertEqual(fields('Memory Utilized: 1.5 GB')['mem_used'], '1536')
-        self.assertNotIn('mem_used', fields('MAX MEM: -'))
-
-    def test_cpu_and_elapsed_time(self):
-        self.assertEqual(fields('CPU time: 8134.22 sec.')['cpu_time_used'], '8134.22')
-        self.assertEqual(fields('CPU time: 12 sec.')['cpu_time_used'], '12.0')
-        self.assertEqual(fields('Wall elapsed time: 01:02:03')['walltime_used'], '3723')
-        self.assertEqual(fields('Elapsed time: 99.9 sec')['walltime_used'], '99')
-        self.assertNotIn('walltime_used', fields('Elapsed time: 1:2'))
-
-    def test_lsf_10_and_9_time_field_names(self):
-        lsf10 = fields('Submitted Time: Mon Jan 15 08:00:00 2024',
-                       'Started: Mon Jan 15 08:05:12 2024',
-                       'Completed: Mon Jan 15 10:20:30 2024')
-        lsf9 = fields('Submit Time: Mon Jan 15 08:00:00 2024',
-                      'Dispatched: Mon Jan 15 08:05:12 2024',
-                      'Done: Mon Jan 15 10:20:30 2024')
-        expected = {'submit_time': '2024-01-15 08:00:00',
-                    'start_time': '2024-01-15 08:05:12',
-                    'end_time': '2024-01-15 10:20:30'}
-        self.assertEqual(lsf10, expected)
-        self.assertEqual(lsf9, expected)
-        self.assertEqual(fields('Finish Time: Mon Jan  1 09:03:45 2024')['end_time'],
-                         '2024-01-01 09:03:45')
-
-    def test_first_start_time_is_kept(self):
-        record = fields('Dispatched: Fri Jan  5 08:01 2024', 'Started: Fri Jan  5 08:02:00 2024')
-        self.assertEqual(record['start_time'], '2024-01-05 08:01:00')
-
-    def test_unreadable_date_sets_nothing(self):
-        self.assertEqual(fields('Started: -', 'Started: Not available', 'Completed: Unknown'), {})
-        record = fields('Completed: Mon Jan 15 10:20:30 2024', 'Completed: Unknown')
-        self.assertEqual(record['end_time'], '2024-01-15 10:20:30')
-
-    def test_status_and_exit_code(self):
-        self.assertEqual(fields('Status: EXIT', 'Exit Code: 130'),
-                         {'status': 'EXIT', 'exit_status': '130'})
-
-    def test_other_fields_are_ignored(self):
-        self.assertEqual(fields('Execution Home: /home/a', 'Execution CWD: /tmp',
-                                'Run time: 8118 sec.', 'Mon Jan 15 08: 00:00 2024'), {})
+    def test_only_inside_rusage(self):
+        self.assertEqual(rusage_mem('select[mem>4000] order[mem]'), '')
+        self.assertEqual(rusage_mem('select[mem=4000] rusage[ut=1]'), '')
 
 
-BHIST = """\
-Job <1001>, Job Name <train_model>, User <alice>, Project <proj_a>
-Mon Jan 15 08:00:00 2024: Submitted from host <login01>, to Queue <gpu>;
+class OrderedHostsTest(unittest.TestCase):
+    def test_counts_and_repeats(self):
+        self.assertEqual(ordered_hosts('<4*node102> <4*node101>'), ['node102', 'node101'])
+        self.assertEqual(ordered_hosts('<n1> <n1> <n2> <n1>'), ['n1', 'n2'])
+        self.assertEqual(ordered_hosts('no hosts'), [])
 
-User Group: physics
-Queue: gpu
-Submitted Time: Mon Jan 15 08:00:00 2024
-Started: Mon Jan 15 08:05:12 2024
-Completed: Mon Jan 15 10:20:30 2024
-Execution Hosts: <gpu-node01>*16
-Status: DONE
 
-Summary of time in seconds spent in various states:
-  PEND     PSUSP    RUN      USUSP    SSUSP    UNKWN    TOTAL
-  312      0        8118     0        0        0        8430
-------------------------------------------------------------------------------
+class ApplyEventTest(unittest.TestCase):
+    def test_submitted(self):
+        self.assertEqual(
+            events(('Mon Jan 15 08:00:00', 'Submitted from host <login01>, to Queue <gpu>, CWD <$HOME>, '
+                    '16 Task(s), Requested Resources <select[mem>1] rusage[mem=65536,duration=1h]>;')),
+            {'submit_time': '2024-01-15 08:00:00', 'queue': 'gpu', 'cpus_req': '16', 'mem_req': '65536'})
 
-Job <1002>, Job Name <inference>, User <bob>
-Queue: short
-                        Status: continuation, not a field
-Status: EXIT
-"""
+    def test_lsf_9_processors_requested(self):
+        self.assertEqual(events(('Mon Jan 15 08:00:00', 'Submitted from host <h>, to Queue <q>, '
+                                 '8 Processors Requested;'))['cpus_req'], '8')
+
+    def test_dispatched(self):
+        record = events(('Mon Jan 15 09:01:05', 'Dispatched 8 Task(s) on Host(s) <4*n2> <4*n1>, '
+                         'Allocated 8 Slot(s) on Host(s) <4*n2> <4*n1>, Effective RES_REQ '
+                         '<select[type == local] rusage[mem=4096.00] >;'))
+        self.assertEqual(record, {'start_time': '2024-01-15 09:01:05', 'nodelist': 'n2,n1',
+                                  'nodes': '2', '_effective_mem_req': '4096'})
+        self.assertEqual(events(('Mon Jan 15 09:01:05', 'Dispatched to <n9>;'))['nodelist'], 'n9')
+        self.assertNotIn('cpus_req', record)
+
+    def test_requeued_job_keeps_the_last_run(self):
+        record = events(('Mon Jan 15 09:00:00', 'Dispatched to <n1>;'),
+                        ('Mon Jan 15 09:10:00', 'Exited with exit code 1. The CPU time used is 5.0 seconds;'),
+                        ('Mon Jan 15 09:20:00', 'Dispatched to <n2>;'),
+                        ('Mon Jan 15 10:00:00', 'Done successfully. The CPU time used is 90.0 seconds;'))
+        self.assertEqual((record['start_time'], record['end_time'], record['nodelist']),
+                         ('2024-01-15 09:20:00', '2024-01-15 10:00:00', 'n2'))
+        self.assertEqual((record['status'], record['exit_status'], record['cpu_time_used']),
+                         ('DONE', '0', '90.0'))
+
+    def test_endings(self):
+        self.assertEqual(events(('Mon Jan 15 10:00:00', 'Exited with exit code 3.'))['exit_status'], '3')
+        killed = events(('Mon Jan 15 10:00:00', 'Exited by signal 9. The CPU time used is 1.0 seconds;'),
+                        ('Mon Jan 15 10:00:00', 'Completed <exit>; TERM_MEMLIMIT: job killed.'))
+        self.assertEqual((killed['status'], killed['exit_status']), ('EXIT', ''))
+        self.assertEqual(events(('Mon Jan 15 10:00:00', 'Completed <done>.'))['status'], 'DONE')
+
+    def test_switched_queue(self):
+        record = events(('Mon Jan 15 07:30:00', 'Submitted from host <h>, to Queue <normal>;'),
+                        ('Mon Jan 15 07:31:10', 'Switched to Queue <bigmem> by user or administrator <c>;'))
+        self.assertEqual(record['queue'], 'bigmem')
+
+    def test_post_job_process_is_not_the_end(self):
+        self.assertEqual(events(('Mon Jan 15 10:00:01', 'Post job process done successfully;')), {})
 
 
 class ParseBhistRecordsTest(unittest.TestCase):
-    def test_one_record_per_job(self):
-        records = parse_bhist_records(BHIST.splitlines(True))
-        self.assertEqual([r['job_id'] for r in records], ['1001', '1002'])
-        self.assertEqual(records[0]['user'], 'alice')
-        self.assertEqual(records[0]['group'], 'physics')
-        self.assertEqual(records[0]['nodelist'], 'gpu-node01')
-        self.assertEqual(records[0]['end_time'], '2024-01-15 10:20:30')
-        self.assertEqual(records[1], {'job_id': '1002', 'user': 'bob', 'job_name': 'inference',
-                                      'queue': 'short', 'status': 'EXIT'})
+    def test_lsf_10_fixture(self):
+        records = fixture('bhist_l.txt')
+        self.assertEqual([r['job_id'] for r in records], ['1001', '1002', '1003', '1004[2]', '1005'])
+        self.assertEqual(records[0], {
+            'job_id': '1001', 'job_name': 'train_model', 'user': 'alice', 'account': 'proj_a',
+            'group': 'physics', 'queue': 'gpu', 'cpus_req': '16', 'mem_req': '65536',
+            'submit_time': '2024-01-15 08:00:00', 'start_time': '2024-01-15 08:05:12',
+            'end_time': '2024-01-15 10:20:30', 'nodelist': 'gpu-node01', 'nodes': '1',
+            'status': 'DONE', 'exit_status': '0', 'cpu_time_used': '8134.2', 'mem_used': '44171',
+            'walltime_used': '8118'})
 
-    def test_summary_table_is_skipped(self):
-        records = parse_bhist_records(BHIST.splitlines(True))
-        self.assertNotIn('PEND', records[0])
-        self.assertEqual(records[0]['status'], 'DONE')
+    def test_a_job_named_summary_is_kept(self):
+        carol = fixture('bhist_l.txt')[2]
+        self.assertEqual((carol['job_name'], carol['queue'], carol['status']),
+                         ('SUMMARY_report', 'bigmem', 'EXIT'))
 
-    def test_block_without_job_id_is_dropped(self):
-        text = ('Preamble: before any job\n'
-                'Job <abc>, Job Name <noid>\nUser Group: lost\n'
-                'Job <7>, User <kim>\nQueue: q\n')
-        records = parse_bhist_records(text.splitlines(True))
-        self.assertEqual(records, [{'job_id': '7', 'user': 'kim', 'queue': 'q'}])
+    def test_memory_from_usage_samples_when_there_is_no_max_mem(self):
+        self.assertEqual(fixture('bhist_l.txt')[3]['mem_used'], '512')
 
-    def test_empty_input(self):
+    def test_killed_while_pending(self):
+        erin = fixture('bhist_l.txt')[4]
+        self.assertEqual((erin['status'], erin['walltime_used'], erin['cpus_req']), ('EXIT', '0', '4'))
+        for column in ('start_time', 'nodes', 'nodelist', 'exit_status', 'mem_used'):
+            self.assertNotIn(column, erin)
+
+    def test_lsf_9_fixture_without_years(self):
+        records = fixture('bhist_l_9x.txt')
+        self.assertEqual([(r['submit_time'], r['end_time']) for r in records], [
+            ('2024-01-15 10:00:00', '2024-01-15 12:02:15'),
+            ('2024-01-01 09:00:00', '2024-01-01 09:03:45'),
+            ('2023-12-31 23:50:00', '2024-01-01 00:30:00')])
+        self.assertEqual((records[0]['nodelist'], records[0]['nodes'], records[0]['mem_used']),
+                         ('node101', '1', '28672'))
+
+    def test_bacct_fixture(self):
+        records = fixture('bacct_l.txt')
+        self.assertEqual([r['job_id'] for r in records], ['1001', '1006'])
+        self.assertEqual(records[0]['cpu_time_used'], '8134.22')  # from the table, no event
+        self.assertEqual(records[1]['mem_used'], '2048')
+        self.assertEqual(records[1]['status'], 'EXIT')
+        self.assertNotIn('walltime_used', records[1])
+
+    def test_effective_mem_req_only_without_a_request(self):
+        records = parse_bhist_records([
+            'Job <1>, User <a>\n',
+            'Mon Jan 15 08:00:00: Submitted from host <h>, to Queue <q>;\n',
+            'Mon Jan 15 08:00:05: Dispatched to <n>, Effective RES_REQ <rusage[mem=100.00] >;\n'], REF)
+        self.assertEqual(records[0]['mem_req'], '100')
+        self.assertNotIn('_effective_mem_req', records[0])
+
+    def test_text_outside_a_job_is_ignored(self):
+        self.assertEqual(parse_bhist_records(['No matching job found\n']), [])
         self.assertEqual(parse_bhist_records([]), [])
-        self.assertEqual(parse_bhist_records(['\n', '   \n']), [])
 
-    def test_fixtures(self):
-        with open(os.path.join(FIXTURES, 'bhist_l.txt')) as f:
-            records = parse_bhist_records(f)
-        self.assertEqual([r['job_id'] for r in records], ['1001', '1002', '1003'])
-        self.assertEqual(records[0]['cpus_req'], '16')
-        self.assertEqual(records[0]['mem_req'], '65536')
-        self.assertEqual(records[0]['mem_used'], '44171')
-        self.assertEqual(records[1]['exit_status'], '1')
 
-        with open(os.path.join(FIXTURES, 'bhist_l_9x.txt')) as f:
-            records = parse_bhist_records(f)
-        self.assertEqual(records[0]['submit_time'], '2024-01-15 10:00:00')
-        self.assertEqual(records[0]['end_time'], '2024-01-15 12:02:15')
-        self.assertEqual(records[0]['mem_used'], '28672')
-        self.assertEqual(records[1]['submit_time'], '2024-01-01 09:00:00')
+class MergeAccountingTest(unittest.TestCase):
+    def test_fills_blanks_and_adds_jobs(self):
+        merged = merge_accounting(fixture('bhist_l.txt'), fixture('bacct_l.txt'))
+        self.assertEqual([r['job_id'] for r in merged], ['1001', '1002', '1003', '1004[2]', '1005', '1006'])
+        self.assertEqual(merged[0]['cpu_time_used'], '8134.2')   # bhist's value is kept
+        self.assertEqual(merged[0]['mem_used'], '44171')
+
+    def test_blank_values_are_filled(self):
+        merged = merge_accounting([{'job_id': '1', 'mem_used': ''}], [{'job_id': '1', 'mem_used': '5'}])
+        self.assertEqual(merged, [{'job_id': '1', 'mem_used': '5'}])
 
 
 class JobOutputRowTest(unittest.TestCase):
     def test_every_column_and_nothing_else(self):
-        row = job_output_row({'job_id': '1', 'user': 'a', 'command': 'sleep 1', 'span': 'hosts=1'},
-                             'lsf', '10.1')
+        row = job_output_row({'job_id': '1', 'user': 'a', 'extra': 'x'}, 'lsf', '10.1')
         self.assertEqual(list(row), FIELDNAMES)
-        self.assertEqual(row['scheduler'], 'lsf')
-        self.assertEqual(row['scheduler_version'], '10.1')
-        self.assertEqual(row['user'], 'a')
+        self.assertEqual((row['scheduler'], row['scheduler_version'], row['user']), ('lsf', '10.1', 'a'))
 
     def test_missing_values_stay_blank(self):
         row = job_output_row({'job_id': '1'}, 'lsf', '10.1')

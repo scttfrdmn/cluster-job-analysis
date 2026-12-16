@@ -333,6 +333,16 @@ MOCK
     done
 }
 
+@test "LSF exporters ask bhist for times with the year" {
+    mock_all
+    for script in export_lsf_data.sh export_lsf_comprehensive.sh; do
+        rm -f "$MOCK_BIN/bhist.env" ./*.csv
+        run_export "$script" 2024/01/15 2024/01/31
+        [ "$status" -eq 0 ]
+        [ "$(head -1 "$MOCK_BIN/bhist.env")" = "LSB_DISPLAY_YEAR=Y" ]
+    done
+}
+
 @test "LSF exporter asks bacct for every user's jobs" {
     mock_all
     printf '#!/bin/bash\necho "$*" > "%s/bacct.args"\n' "$MOCK_BIN" > "$MOCK_BIN/bacct"

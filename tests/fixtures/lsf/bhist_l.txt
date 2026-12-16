@@ -1,79 +1,103 @@
-Job <1001>, Job Name <train_model>, User <alice>, Project <proj_a>, Application <default>, Command <python train.py>
-Mon Jan 15 08:00:00 2024: Submitted from host <login01>, to Queue <gpu>, CWD <$HOME/work>, Requested Resources <rusage[mem=65536,duration=1h] span[hosts=1]>;
-Mon Jan 15 08:05:12 2024: Dispatched to <gpu-node01>, Effective RES_REQ <select[type==local] order[r15s:pg] rusage[mem=65536]>;
-Mon Jan 15 10:20:30 2024: Completed <done>.
+Job <1001>, Job Name <train_model>, User <alice>, Project <proj_a>, User Group <
+                     physics>, Application <default>, Command <python train.py -
+                     -epochs 10>
+Mon Jan 15 08:00:00 2024: Submitted from host <login01>, to Queue <gpu>, CWD <$H
+                     OME/work>, 16 Task(s), Requested Resources <select[mem>4000
+                     ] rusage[mem=65536,duration=1h] span[hosts=1]>;
+Mon Jan 15 08:05:12 2024: Dispatched 16 Task(s) on Host(s) <16*gpu-node01>, Allo
+                     cated 16 Slot(s) on Host(s) <16*gpu-node01>, Effective RES_
+                     REQ <select[(mem>4000) && (type == local)] order[r15s:pg] r
+                     usage[mem=65536.00] span[hosts=1] >;
+Mon Jan 15 08:05:13 2024: Starting (Pid 41234);
+Mon Jan 15 08:05:13 2024: Running with execution home </home/alice>, Execution C
+                     WD </home/alice/work>, Execution Pid <41234>;
+Mon Jan 15 10:20:30 2024: Done successfully. The CPU time used is 8134.2 seconds
+                     ;
+Mon Jan 15 10:20:31 2024: Post job process done successfully;
 
- SCHEDULING PARAMETERS:
-           r15s   r1m  r15m   ut      pg    io   ls    it    tmp    swp    mem
- loadSched   -     -     -     -       -     -    -     -     -      -      -
- loadStop    -     -     -     -       -     -    -     -     -      -      -
+MEMORY USAGE:
+MAX MEM: 44171 Mbytes;  AVG MEM: 30200 Mbytes
 
- RESOURCE USAGE:
- Total CPU time consumed:   8134.22 sec.
- Total wait time in queues: 312 sec.
- Total turnaround time (CPU time + wait): 8446.22 sec.
- Average CPU time:          8134.22 sec.
- Average wait time:         312 sec.
- Maximum number of hosts: 1
+CPU USAGE:
+CPU PEAK: 15.80 ;  CPU PEAK DURATION: 60 second(s)
+CPU AVERAGE EFFICIENCY: 99.55% ;  CPU PEAK EFFICIENCY: 98.75%
 
-User Group: physics
-Queue: gpu
-Submitted Time: Mon Jan 15 08:00:00 2024
-Started: Mon Jan 15 08:05:12 2024
-Completed: Mon Jan 15 10:20:30 2024
-Project Name: proj_a
-Processors Requested: 16 Task(s)
-Requested Resources: rusage[mem=65536,duration=1h] span[hosts=1]
-Execution Hosts: <gpu-node01>*16
-Status: DONE
-Exit Code: 0
-MAX MEM: 44171 MB
-CPU time: 8134.22 sec.
-Run time: 8118 sec.
-
+Summary of time in seconds spent in various states by  Mon Jan 15 10:20:31 2024
+  PEND     PSUSP    RUN      USUSP    SSUSP    UNKWN    TOTAL
+  312      0        8118     0        0        0        8430
 ------------------------------------------------------------------------------
 
-Job <1002>, Job Name <inference>, User <bob>, Project <proj_b>, Application <default>, Command <python infer.py>
-Mon Jan 15 09:00:00 2024: Submitted from host <login01>, to Queue <gpu>, CWD <$HOME/work>, Requested Resources <rusage[mem=16384,duration=30m] span[hosts=1]>;
-Mon Jan 15 09:01:05 2024: Dispatched to <gpu-node02>, Effective RES_REQ <select[type==local] order[r15s:pg] rusage[mem=16384]>;
-Mon Jan 15 09:06:17 2024: Exited with exit code 1.
+Job <1002>, Job Name <inference>, User <bob>, Project <proj_b>, Command <mpirun 
+                     ./infer>
+Mon Jan 15 09:00:00 2024: Submitted from host <login01>, to Queue <normal>, CWD 
+                     <$HOME/work>, 8 Task(s), Requested Resources <rusage[mem=4G
+                     B] span[ptile=4]>;
+Mon Jan 15 09:01:05 2024: Dispatched 8 Task(s) on Host(s) <4*node102> <4*node101
+                     >, Allocated 8 Slot(s) on Host(s) <4*node102> <4*node101>, 
+                     Effective RES_REQ <select[type == local] order[r15s:pg] rus
+                     age[mem=4096.00] span[ptile=4] >;
+Mon Jan 15 09:01:06 2024: Starting (Pid 5521);
+Mon Jan 15 09:06:17 2024: Exited with exit code 1. The CPU time used is 298.1 se
+                     conds;
+Mon Jan 15 09:06:17 2024: Completed <exit>.
 
-User Group: chemistry
-Queue: gpu
-Submitted Time: Mon Jan 15 09:00:00 2024
-Started: Mon Jan 15 09:01:05 2024
-Completed: Mon Jan 15 09:06:17 2024
-Project Name: proj_b
-Processors Requested: 4 Task(s)
-Requested Resources: rusage[mem=16384,duration=30m] span[hosts=1]
-Execution Hosts: <gpu-node02>*4
-Status: EXIT
-Exit Code: 1
-MAX MEM: 8000 MB
-CPU time: 298.15 sec.
-Run time: 312 sec.
+MEMORY USAGE:
+MAX MEM: 7.8 Gbytes;  AVG MEM: 5.1 Gbytes
 
+Summary of time in seconds spent in various states by  Mon Jan 15 09:06:17 2024
+  PEND     PSUSP    RUN      USUSP    SSUSP    UNKWN    TOTAL
+  65       0        312      0        0        0        377
 ------------------------------------------------------------------------------
 
-Job <1003>, Job Name <bigmem_job>, User <carol>, Project <proj_c>, Application <default>, Command <R --no-save < analysis.R>
-Mon Jan 15 07:30:00 2024: Submitted from host <login02>, to Queue <normal>, CWD <$HOME/data>, Requested Resources <rusage[mem=131072] span[hosts=1]>;
-Mon Jan 15 07:35:00 2024: Dispatched to <bigmem01>, Effective RES_REQ <select[type==local] order[r15s:pg] rusage[mem=131072]>;
-Mon Jan 15 09:05:00 2024: Completed <done>.
+Job <1003>, Job Name <SUMMARY_report>, User <carol>, Project <proj_c>, Command <
+                     R --no-save < analysis.R > out.txt>
+Mon Jan 15 07:30:00 2024: Submitted from host <login02>, to Queue <normal>, CWD 
+                     <$HOME/data>, Requested Resources <rusage[mem=131072]>;
+Mon Jan 15 07:31:10 2024: Switched to Queue <bigmem> by user or administrator <c
+                     arol>;
+Mon Jan 15 07:35:00 2024: Dispatched 1 Task(s) on Host(s) <bigmem01>, Allocated 
+                     1 Slot(s) on Host(s) <bigmem01>, Effective RES_REQ <select[
+                     type == local] order[r15s:pg] rusage[mem=131072.00] >;
+Mon Jan 15 07:35:01 2024: Starting (Pid 9001);
+Mon Jan 15 09:05:00 2024: Exited by signal 9. The CPU time used is 5380.4 second
+                     s;
+Mon Jan 15 09:05:00 2024: Completed <exit>; TERM_MEMLIMIT: job killed after reac
+                     hing LSF memory usage limit.
 
-User Group: biology
-Queue: normal
-Submitted Time: Mon Jan 15 07:30:00 2024
-Started: Mon Jan 15 07:35:00 2024
-Completed: Mon Jan 15 09:05:00 2024
-Project Name: proj_c
-Processors Requested: 8 Task(s)
-Requested Resources: rusage[mem=131072] span[hosts=1]
-Execution Hosts: <bigmem01>*8
-Status: DONE
-Exit Code: 0
-MAX MEM: 98304 MB
-CPU time: 5380.44 sec.
-Run time: 5400 sec.
+MEMORY USAGE:
+MAX MEM: 128 Gbytes;  AVG MEM: 96 Gbytes
 
+Summary of time in seconds spent in various states by  Mon Jan 15 09:05:00 2024
+  PEND     PSUSP    RUN      USUSP    SSUSP    UNKWN    TOTAL
+  300      0        5400     0        0        0        5700
 ------------------------------------------------------------------------------
 
+Job <1004[2]>, Job Name <sweep[1-4]>, User <dave>, Project <default>, Command <.
+                     /sweep.sh>
+Mon Jan 15 11:00:00 2024: Submitted from host <login01>, to Queue <short>, CWD <
+                     $HOME>;
+Mon Jan 15 11:00:02 2024: Dispatched 1 Task(s) on Host(s) <node103>, Allocated 1
+                      Slot(s) on Host(s) <node103>, Effective RES_REQ <select[ty
+                     pe == local] order[r15s:pg] >;
+Mon Jan 15 11:00:03 2024: Starting (Pid 777);
+Mon Jan 15 11:00:33 2024: Resource usage collected. The CPU time used is 25 seco
+                     nds. MEM: 512 Mbytes; SWAP: 1 Gbytes; NTHREAD: 3; PGID: 777
+                     ; PIDs: 777 778;
+Mon Jan 15 11:01:02 2024: Done successfully. The CPU time used is 58.0 seconds;
+
+Summary of time in seconds spent in various states by  Mon Jan 15 11:01:02 2024
+  PEND     PSUSP    RUN      USUSP    SSUSP    UNKWN    TOTAL
+  2        0        60       0        0        0        62
+------------------------------------------------------------------------------
+
+Job <1005>, User <erin>, Project <proj_a>, Command <sleep 600>
+Mon Jan 15 12:00:00 2024: Submitted from host <login01>, to Queue <normal>, CWD 
+                     <$HOME>, 4 Task(s);
+Mon Jan 15 12:10:00 2024: Signal <KILL> requested by user or administrator <erin
+                     >;
+Mon Jan 15 12:10:00 2024: Completed <exit>.
+
+Summary of time in seconds spent in various states by  Mon Jan 15 12:10:00 2024
+  PEND     PSUSP    RUN      USUSP    SSUSP    UNKWN    TOTAL
+  600      0        0        0        0        0        600
+------------------------------------------------------------------------------

@@ -157,6 +157,7 @@ install_mock_bhist() {
     cat > "$dir/bhist" <<MOCK
 #!/bin/bash
 echo "\$*" >> "$dir/bhist.args"
+echo "LSB_DISPLAY_YEAR=\${LSB_DISPLAY_YEAR:-}" >> "$dir/bhist.env"
 all_users=0 all_logs=0
 while [[ \$# -gt 0 ]]; do
     case "\$1" in

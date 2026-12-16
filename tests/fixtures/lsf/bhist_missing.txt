@@ -1,12 +1,6 @@
-Job <2001>, Job Name <bare_job>, User <zed>, Project <proj_z>, Application <default>, Command <sleep 60>
-Mon Jan 15 08:00:00 2024: Submitted from host <login01>, to Queue <normal>, CWD <$HOME>;
-Mon Jan 15 08:10:00 2024: Exited with exit code 1.
-
-Queue: normal
-Submitted Time: Mon Jan 15 08:00:00 2024
-Completed: Mon Jan 15 08:10:00 2024
-Project Name: proj_z
-Status: EXIT
-Exit Code: 1
-
+Job <2001>, Job Name <bare_job>, User <zed>, Project <proj_z>, Command <sleep 60
+                     >
+Mon Jan 15 08:00:00 2024: Submitted from host <login01>, to Queue <normal>, CWD 
+                     <$HOME>;
+Mon Jan 15 08:10:00 2024: Completed <exit>.
 ------------------------------------------------------------------------------

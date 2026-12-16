@@ -76,12 +76,14 @@ if [[ "${VERBOSE:-0}" = "1" ]]; then
     echo "================================================================" >&2
 fi
 
-# If bacct is available, also query it for more detailed resource usage
+# If bacct is available, also query it: it fills in what bhist left blank and
+# adds jobs whose events have rotated out of lsb.events
 if [[ "${HAVE_BACCT}" = true ]]; then
     echo "Running bacct query for resource usage..."
     # bacct -C reads lsb.acct and the archived lsb.acct.N files; -u all
     # covers every user, not only the caller.
-    if ! bacct -C "${START_DATE},${END_DATE}" -l -u all > "${BACCT_FILE}" 2> "${LSF_ERR}"; then
+    if ! LSB_DISPLAY_YEAR=Y bacct -C "${START_DATE},${END_DATE}" -l -u all \
+            > "${BACCT_FILE}" 2> "${LSF_ERR}"; then
         echo "Warning: bacct query failed, will use bhist data only"
         HAVE_BACCT=false
     fi
@@ -91,7 +93,8 @@ echo ""
 echo "Parsing LSF output into standardized CSV format..."
 
 # Parse bhist output into CSV
-sje_python lsf_jobs "${TEMP_FILE}" "${BACCT_FILE}" "${OUTPUT_FILE}" "${HAVE_BACCT}" "lsf" "${LSF_VERSION}"
+sje_python lsf_jobs "${TEMP_FILE}" "${BACCT_FILE}" "${OUTPUT_FILE}" "${HAVE_BACCT}" "lsf" "${LSF_VERSION}" \
+    "${END_DATE}"
 
 sje_finish_export "LSF" "${OUTPUT_FILE}"
 sje_next_steps "${OUTPUT_FILE}" "lsf"

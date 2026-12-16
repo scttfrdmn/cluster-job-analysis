@@ -1,44 +1,50 @@
-Job <2001>, Job Name <simulate>, User <frank>, Project <proj_d>, Command <mpirun -np 8 sim>
-Mon Jan 15 10:00:00 2024: Submitted from host <login01>, to Queue <normal>, Requested Resources <rusage[mem=32768] span[hosts=1]>;
-Mon Jan 15 10:02:15 2024: Dispatched to <node101>, Effective RES_REQ <rusage[mem=32768]>;
-Mon Jan 15 12:02:15 2024: Completed <done>.
+Job <2001>, Job Name <simulate>, User <frank>, Project <proj_d>, Command <mpirun
+                      -np 8 sim>
+Mon Jan 15 10:00:00: Submitted from host <login01>, to Queue <normal>, CWD <$HOM
+                     E>, 8 Processors Requested, Requested Resources <rusage[mem
+                     =32768] span[hosts=1]>;
+Mon Jan 15 10:02:15: Dispatched to 8 Hosts/Processors <node101> <node101> <node1
+                     01> <node101> <node101> <node101> <node101> <node101>, Effe
+                     ctive RES_REQ <select[type == local] order[r15s:pg] rusage[
+                     mem=32768.00] span[hosts=1] >;
+Mon Jan 15 10:02:16: Starting (Pid 3141);
+Mon Jan 15 12:02:15: Done successfully. The CPU time used is 7312.4 seconds;
 
-User Group: chemistry
-Queue: normal
-Submit Time: Mon Jan 15 10:00:00 2024
-Started: Mon Jan 15 10:02:15 2024
-Done: Mon Jan 15 12:02:15 2024
-Project Name: proj_d
-Processors Requested: 8 Task(s)
-Requested Resources: rusage[mem=32768] span[hosts=1]
-Execution Hosts: <node101>*8
-Status: DONE
-Exit Code: 0
-Memory Utilized: 28672 MB
-CPU time: 7312.44 sec.
-Run time: 7200 sec.
+MEMORY USAGE:
+MAX MEM: 28 Gbytes;  AVG MEM: 20 Gbytes
 
+Summary of time in seconds spent in various states by  Mon Jan 15 12:02:15
+  PEND     PSUSP    RUN      USUSP    SSUSP    UNKWN    TOTAL
+  135      0        7200     0        0        0        7335
 ------------------------------------------------------------------------------
 
-Job <2002>, Job Name <crash>, User <grace>, Project <proj_e>, Command <python bad.py>
-Mon Jan  1 09:00:00 2024: Submitted from host <login02>, to Queue <short>, Requested Resources <rusage[mem=4096]>;
-Mon Jan  1 09:00:45 2024: Dispatched to <node102>, Effective RES_REQ <rusage[mem=4096]>;
-Mon Jan  1 09:03:45 2024: Exited with exit code 1.
+Job <2002>, Job Name <crash>, User <grace>, Project <proj_e>, Command <python ba
+                     d.py>
+Mon Jan  1 09:00:00: Submitted from host <login02>, to Queue <short>, CWD <$HOME
+                     >, Requested Resources <rusage[mem=4096]>;
+Mon Jan  1 09:00:45: Dispatched to <node102>, Effective RES_REQ <select[type == 
+                     local] order[r15s:pg] rusage[mem=4096.00] >;
+Mon Jan  1 09:00:45: Starting (Pid 2718);
+Mon Jan  1 09:03:45: Exited with exit code 1. The CPU time used is 180.1 seconds
+                     ;
 
-User Group: physics
-Queue: short
-Submit Time: Mon Jan  1 09:00:00 2024
-Started: Mon Jan  1 09:00:45 2024
-Finish Time: Mon Jan  1 09:03:45 2024
-Project Name: proj_e
-Processors Requested: 2 Task(s)
-Requested Resources: rusage[mem=4096]
-Execution Hosts: <node102>*2
-Status: EXIT
-Exit Code: 1
-Memory Utilized: 1024 MB
-CPU time: 180.12 sec.
-Run time: 180 sec.
+MEMORY USAGE:
+MAX MEM: 1024 Mbytes;  AVG MEM: 800 Mbytes
 
+Summary of time in seconds spent in various states by  Mon Jan  1 09:03:45
+  PEND     PSUSP    RUN      USUSP    SSUSP    UNKWN    TOTAL
+  45       0        180      0        0        0        225
 ------------------------------------------------------------------------------
 
+Job <2003>, Job Name <new_year>, User <heidi>, Project <proj_d>, Command <./coun
+                     t.sh>
+Sun Dec 31 23:50:00: Submitted from host <login01>, to Queue <normal>, CWD <$HOM
+                     E>;
+Sun Dec 31 23:55:00: Dispatched to <node103>, Effective RES_REQ <select[type == 
+                     local] order[r15s:pg] >;
+Mon Jan  1 00:30:00: Done successfully. The CPU time used is 2090.0 seconds;
+
+Summary of time in seconds spent in various states by  Mon Jan  1 00:30:00
+  PEND     PSUSP    RUN      USUSP    SSUSP    UNKWN    TOTAL
+  300      0        2100     0        0        0        2400
+------------------------------------------------------------------------------
