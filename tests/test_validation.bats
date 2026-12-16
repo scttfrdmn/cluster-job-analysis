@@ -248,3 +248,35 @@ load_validation
         [ -z "$output" ]
     done
 }
+
+# ---------------------------------------------------------------------------
+# validate_days_back
+# ---------------------------------------------------------------------------
+
+@test "validate_days_back: accepts 1, 365 and 36500" {
+    for days in 1 365 36500 0365; do
+        run validate_days_back "$days"
+        [ "$status" -eq 0 ] || { echo "rejected $days"; return 1; }
+    done
+}
+
+@test "validate_days_back: rejects 0, 36501 and negatives" {
+    for days in 0 36501 -1 99999; do
+        run validate_days_back "$days"
+        [ "$status" -eq 1 ] || { echo "accepted $days"; return 1; }
+    done
+}
+
+@test "validate_days_back: rejects anything but digits" {
+    for days in '' '1e3' '30 ' ' 30' '30;id' '1)) || (true' '$(id)' '0x10' '08.5'; do
+        run validate_days_back "$days"
+        [ "$status" -eq 1 ] || { echo "accepted '$days'"; return 1; }
+    done
+}
+
+@test "validate_days_back: reads leading zeros as decimal" {
+    run validate_days_back "08"
+    [ "$status" -eq 0 ]
+    run validate_days_back "09"
+    [ "$status" -eq 0 ]
+}

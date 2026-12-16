@@ -134,6 +134,22 @@ validate_date_uge() {
     return 0
 }
 
+# Validate a number of days of history: a whole number from 1 to 36500.
+# The HTCondor exporter writes it into a ClassAd expression, so nothing but
+# digits may pass.
+validate_days_back() {
+    local days="$1"
+    if [[ ! "${days}" =~ ^[0-9]{1,5}$ ]]; then
+        echo "ERROR: Invalid number of days. Expected a whole number (e.g., 365)" >&2
+        return 1
+    fi
+    if (( 10#${days} < 1 || 10#${days} > 36500 )); then
+        echo "ERROR: Days out of range (1-36500): ${days}" >&2
+        return 1
+    fi
+    return 0
+}
+
 # Validate file path (no directory traversal)
 validate_file_path() {
     local path="$1"

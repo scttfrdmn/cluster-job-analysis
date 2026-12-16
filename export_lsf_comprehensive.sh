@@ -8,32 +8,15 @@
 
 set -euo pipefail
 
-# Load security libraries
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "${SCRIPT_DIR}/validation.sh"
-source "${SCRIPT_DIR}/security_logging.sh"
 # shellcheck source=lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
 
-# Configuration
-START_DATE="${1:-$(date -d '1 year ago' '+%Y/%m/%d' 2>/dev/null || date -v-1y '+%Y/%m/%d')}"
-END_DATE="${2:-$(date '+%Y/%m/%d')}"
+# Date range: the arguments, or one year ago through today
+START_DATE=$(sje_date_arg lsf start "${1:-}") || exit 1
+END_DATE=$(sje_date_arg lsf end "${2:-}") || exit 1
+sje_check_range lsf "${START_DATE}" "${END_DATE}"
 OUTPUT_FILE="lsf_jobs_with_users_$(date +%Y%m%d).csv"
-
-# Validate and sanitize date inputs
-if ! START_DATE=$(validate_and_sanitize_date "${START_DATE}" "lsf"); then
-    log_validation_failure "date" "${START_DATE}"
-    echo "ERROR: Invalid start date format" >&2
-    echo "Expected: YYYY/MM/DD (e.g., 2024/01/31)" >&2
-    exit 1
-fi
-
-if ! END_DATE=$(validate_and_sanitize_date "${END_DATE}" "lsf"); then
-    log_validation_failure "date" "${END_DATE}"
-    echo "ERROR: Invalid end date format" >&2
-    echo "Expected: YYYY/MM/DD (e.g., 2024/12/31)" >&2
-    exit 1
-fi
 
 echo "================================================================"
 echo "LSF Comprehensive Job Data Export"
@@ -107,44 +90,5 @@ echo "Parsing LSF output into standardized CSV format..."
 # Parse bhist output into CSV
 sje_python lsf_jobs "${TEMP_FILE}" "${BACCT_FILE}" "${OUTPUT_FILE}" "${HAVE_BACCT}" "lsf" "${LSF_VERSION}"
 
-echo ""
-echo "================================================================"
-echo "EXPORT COMPLETE"
-echo "================================================================"
-echo ""
-echo "Output file: ${OUTPUT_FILE}"
-echo ""
-echo "File details:"
-ls -lh "${OUTPUT_FILE}"
-echo ""
-echo "First few records:"
-head -5 "${OUTPUT_FILE}"
-echo ""
-echo "================================================================"
-echo "NEXT STEPS"
-echo "================================================================"
-echo ""
-echo "1. Verify the export looks correct:"
-echo "   head -20 ${OUTPUT_FILE}"
-echo "   tail -20 ${OUTPUT_FILE}"
-echo ""
-echo "2. Check statistics:"
-echo "   wc -l ${OUTPUT_FILE}"
-echo "   cut -d, -f1 ${OUTPUT_FILE} | sort -u | wc -l  # Unique users"
-echo ""
-echo "3. Anonymize the data:"
-echo "   ./anonymize_cluster_data.sh \\"
-echo "     ${OUTPUT_FILE} \\"
-echo "     lsf_jobs_anonymized.csv \\"
-echo "     lsf_mapping_secure.txt"
-echo ""
-echo "4. Secure the mapping file:"
-echo "   chmod 600 lsf_mapping_secure.txt"
-echo "   sudo mv lsf_mapping_secure.txt /root/secure/"
-echo ""
-echo "5. Run analysis:"
-echo "   python3 analyze_concurrent_load.py"
-echo "   python3 analyze_submission_abandonment_events.py"
-echo ""
-echo "================================================================"
-echo ""
+sje_finish_export "LSF" "${OUTPUT_FILE}"
+sje_next_steps "${OUTPUT_FILE}" "lsf"

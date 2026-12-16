@@ -54,7 +54,8 @@ bats tests/
 | `tests/test_integration.bats` | Each export script end to end, with mocked scheduler commands |
 | `tests/test_anonymize.bats` | Anonymizer: which columns are anonymized, ID stability across files and row orders, host list expansion, job name modes, mapping file format and permissions, `--project-pattern` project column |
 | `tests/test_debug_modes.bats` | `VERBOSE=1`, `DEBUG=1` and the field coverage summary |
-| `tests/test_validation.bats` | `validation.sh` date, path and injection checks |
+| `tests/test_validation.bats` | `validation.sh` date, days, path and injection checks |
+| `tests/test_export_common.bats` | What every job exporter shares through `lib/common.sh`: 600 output and checksum, audit log entries, date defaults and range checks, the HTCondor days argument, PBS compressed accounting files, next-steps text that names only real files |
 
 ## Running Python Linting
 

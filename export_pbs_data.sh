@@ -12,10 +12,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
 
-# Configuration
-START_DATE="${1:-$(date -d '1 year ago' +%Y%m%d)}"  # YYYYMMDD format
-END_DATE="${2:-$(date +%Y%m%d)}"
+# Date range: the arguments, or one year ago through today
+START_DATE=$(sje_date_arg pbs start "${1:-}") || exit 1
+END_DATE=$(sje_date_arg pbs end "${2:-}") || exit 1
+sje_check_range pbs "${START_DATE}" "${END_DATE}"
 OUTPUT_FILE="pbs_jobs_with_users_$(date +%Y%m%d).csv"
+log_export_start "PBS" "start=${START_DATE} end=${END_DATE} output=${OUTPUT_FILE}"
 
 echo "Exporting PBS/Torque job data with user/group information..."
 echo "Date range: ${START_DATE} to ${END_DATE}"
@@ -59,21 +61,5 @@ fi
 # Parse accounting logs
 sje_python pbs_jobs_basic "${ACCT_DIR}" "${START_DATE}" "${END_DATE}" "${OUTPUT_FILE}"
 
-echo ""
-echo "Export complete!"
-echo ""
-echo "Statistics:"
-echo "  Total records: $(tail -n +2 "${OUTPUT_FILE}" | wc -l)"
-echo "  Output file: ${OUTPUT_FILE}"
-echo ""
-echo "Next steps:"
-echo "  1. Verify the export:"
-echo "     head ${OUTPUT_FILE}"
-echo ""
-echo "  2. Run anonymization:"
-echo "     ./anonymize_cluster_data.sh ${OUTPUT_FILE} pbs_jobs_anonymized.csv mapping_secure.txt"
-echo ""
-echo "  3. Secure the mapping file:"
-echo "     chmod 600 mapping_secure.txt"
-echo "     sudo mv mapping_secure.txt /root/secure/"
-echo ""
+sje_finish_export "PBS" "${OUTPUT_FILE}"
+sje_next_steps "${OUTPUT_FILE}" "pbs"

@@ -67,7 +67,8 @@ The codebase demonstrates exceptional security practices with comprehensive inpu
 Job data and mapping files contain sensitive information:
 
 ```bash
-# Always set restrictive permissions on exports
+# Exports are written 600 already; anything you copy or derive from them
+# should be restricted the same way
 chmod 600 *.csv
 chmod 600 *mapping*
 
@@ -180,13 +181,21 @@ Temporary files are created with secure permissions (0600) using `mktemp`. This 
   heredocs that bandit never saw
 - Refuses XML with a DTD or entity declarations (`qhost -xml`), which rules out
   entity expansion attacks with the standard library parser
-- Temporary files with secure permissions
+- Sets `umask 077` (`lib/common.sh`), so every export, checksum and temporary
+  file is owner-only from the moment it is created, then confirms the export is
+  600 and writes its SHA256 checksum
+- Validates and logs every date argument in every job exporter, including the
+  `*_data.sh` ones, and rejects a range whose start is after its end
+- Accepts only a whole number of days (1 to 36500) for the HTCondor exporter,
+  which writes it into a `condor_history` constraint expression
+- PBS: checks every accounting file is a readable regular file before the
+  parser opens it
 - No eval or dangerous operations
 - Proper variable quoting
 
 **Limitations**:
-- Date input validation could be stronger
-- Error messages may expose paths
+- Error messages may expose paths. `sje_die` shows details only with
+  `VERBOSE=1`, but not every message uses it yet
 
 ### Anonymization (anonymize_cluster_data.sh)
 
