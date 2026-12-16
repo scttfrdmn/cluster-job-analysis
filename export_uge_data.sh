@@ -34,14 +34,18 @@ fi
 
 echo "Querying accounting database (this may take several minutes)..."
 
-# Export using qacct
-# Format: qacct -j -b start_time -e end_time
-# Output is text format, we'll parse it into CSV
-
+# qacct -b and -e take [[CC]YY]MMDDhhmm[.SS], not MM/DD/YYYY, and select jobs
+# by start time. -j prints one record per job; without it qacct prints only a
+# usage summary.
+QACCT_BEGIN=$(sje_qacct_time "${START_DATE}" begin)
+QACCT_END=$(sje_qacct_time "${END_DATE}" end)
 TEMP_FILE=$(mktemp)
-trap 'rm -f "$TEMP_FILE"' EXIT
+QACCT_ERR=$(mktemp)
+trap 'rm -f "$TEMP_FILE" "$QACCT_ERR"' EXIT
 
-qacct -b "${START_DATE}" -e "${END_DATE}" > "${TEMP_FILE}"
+if ! qacct -b "${QACCT_BEGIN}" -e "${QACCT_END}" -j > "${TEMP_FILE}" 2> "${QACCT_ERR}"; then
+    sje_die "qacct query failed (is SGE_ROOT set, and did any job start in the range?)" "$(head -20 "${QACCT_ERR}")"
+fi
 
 echo "Parsing accounting data into CSV format..."
 

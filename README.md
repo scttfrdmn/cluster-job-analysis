@@ -158,7 +158,7 @@ See [detailed requirements](#detailed-requirements) for scheduler-specific needs
 | LSF | `YYYY/MM/DD` | `2024/01/31` |
 | PBS/Torque | `YYYYMMDD` | `20240131` |
 | UGE/SGE | `MM/DD/YYYY` | `01/31/2024` |
-| HTCondor | N/A | Uses all history |
+| HTCondor | Days back, 1 to 36500 (default 365) | `90` |
 
 All scripts: `./export_script [START_DATE] [END_DATE]`
 
@@ -279,6 +279,12 @@ This enables accurate Service Unit (SU) calculations where GPUs represent 50%+ o
 nohup ./export_lsf_comprehensive.sh 2024/01/01 2024/12/31 &
 ```
 
+The exporters read every user's jobs (`bhist -u all`) from every event log
+file (`-n 0`, up to LSF's limit of 100 files); without `-n`, bhist reads only
+the current `lsb.events`. `bacct -C` reads `lsb.acct` and its archived files.
+If `-u all` is refused, the export continues with your own jobs, says so, and
+logs a warning.
+
 **Output:** `lsf_jobs_comprehensive_YYYYMMDD.csv` (20 columns), `lsf_cluster_config.csv`
 
 **Scheduling and Priority Tracking:**
@@ -323,9 +329,13 @@ The exporter reads one accounting file per day in the range, named `YYYYMMDD`. C
 # Cluster config
 ./export_uge_cluster_config.sh
 
-# Check available date range
-qacct -b 01/01/2020 -e 01/02/2020
+# Check what qacct has for a day (qacct's own time format: CCYYMMDDhhmm)
+qacct -b 202001010000 -e 202001012359 -j | head
 ```
+
+The exporters take `MM/DD/YYYY` and convert it to qacct's `CCYYMMDDhhmm`,
+covering the whole of both days. qacct selects jobs by **start** time, so a job
+that started before the range and ended inside it isn't exported.
 
 **Output:** `uge_jobs_with_users_YYYYMMDD.csv` (22 columns), `uge_cluster_config.csv`
 
@@ -651,8 +661,9 @@ source /path/to/sge/default/common/settings.sh
 # PBS usually needs sudo
 sudo ./export_pbs_comprehensive.sh 20240101 20241231
 
-# LSF needs admin flag
-bhist -a  # Requires admin privileges
+# LSF: the exporters run bhist -u all. If your site hides other users' jobs
+# (SECURE_JOB_INFO_LEVEL in lsb.params), run them as an LSF administrator;
+# otherwise the export warns that it holds only your own jobs
 ```
 
 ### Export Too Slow
@@ -793,13 +804,13 @@ sacct -r partition_name ...
 - Good backwards compatibility
 
 **Limitations:**
-- Requires admin flag (`-a`) for all users
+- Seeing other users' jobs may need an LSF administrator, depending on `SECURE_JOB_INFO_LEVEL`
 - Can be slow on large datasets
 
 **Tips:**
 ```bash
 # Test on small range first
-bhist -a -l 2024/12/01 2024/12/01 | head
+bhist -C 2024/12/01,2024/12/01 -l -u all -n 0 | head
 
 # Background for large exports
 nohup ./export_lsf_comprehensive.sh 2024/01/01 2024/12/31 &
@@ -855,8 +866,8 @@ qconf -spl
 # View PE configuration
 qconf -sp mpi
 
-# Check available date range
-qacct -b 01/01/2020 -e 01/02/2020
+# Check what qacct has for a day
+qacct -b 202001010000 -e 202001012359 -j | head
 ```
 
 </details>
@@ -919,7 +930,7 @@ Converts all scheduler formats to common structure for cross-scheduler analysis.
 
 **Scheduler-Specific:**
 - **SLURM:** `sacct`, `sinfo`
-- **LSF:** `bhist`, `bhosts` (may need `-a` for all users)
+- **LSF:** `bhist`, `bacct`, `bhosts` (seeing every user's jobs may need an LSF administrator)
 - **PBS/Torque:** `/var/spool/pbs/server_priv/accounting/`, `pbsnodes` (often needs sudo)
 - **UGE/SGE:** `qacct`, `qhost`, `qconf`
 - **HTCondor:** `condor_history`, `condor_status`

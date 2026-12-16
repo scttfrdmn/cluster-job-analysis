@@ -174,3 +174,33 @@ sje_config_next_steps() {
     echo "     ./anonymize_cluster_data.sh ${output} ${prefix}_config_anonymized.csv ${prefix}_mapping.txt"
     echo ""
 }
+
+# A UGE date (MM/DD/YYYY) in the form qacct -b and -e take, [[CC]YY]MMDDhhmm[.SS]:
+# the first minute of the day for begin, its last second for end.
+# Usage: sje_qacct_time <MM/DD/YYYY> begin|end
+sje_qacct_time() {
+    local day
+    day=$(sje_date_key uge "$1") || return 1
+    if [[ "$2" == "begin" ]]; then
+        echo "${day}0000"
+    else
+        echo "${day}2359.59"
+    fi
+}
+
+# LSF job history over a range: sje_lsf_bhist <start> <end> <out> <err> [bhist args...]
+# -n 0 reads every event log file; by default bhist reads only the current
+# lsb.events, so a long range would silently miss rotated history.
+# "No matching job found" is an empty range, not a failure.
+sje_lsf_bhist() {
+    local start="$1" end="$2" out="$3" err="$4"
+    shift 4
+    if bhist -C "${start},${end}" -l -n 0 "$@" > "${out}" 2> "${err}"; then
+        return 0
+    fi
+    if grep -qi 'no matching job' "${err}"; then
+        : > "${out}"
+        return 0
+    fi
+    return 1
+}

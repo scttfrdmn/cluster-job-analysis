@@ -30,16 +30,18 @@ fi
 
 echo "Querying LSF accounting database (this may take several minutes)..."
 
-# Use bhist to export job history
-# -l = long format with all details
-# -C = specify time range
-
 TEMP_FILE=$(mktemp)
-trap 'rm -f "$TEMP_FILE"' EXIT
+LSF_ERR=$(mktemp)
+trap 'rm -f "$TEMP_FILE" "$LSF_ERR"' EXIT
 
-# Export with bhist
-# Note: bhist -l gives detailed output that we'll parse
-bhist -C "${START_DATE},${END_DATE}" -l -a > "${TEMP_FILE}"
+# bhist -l over the range, from every event log file (-n 0, in sje_lsf_bhist).
+# -u all exports every user's jobs; by default bhist shows only the caller's.
+if ! sje_lsf_bhist "${START_DATE}" "${END_DATE}" "${TEMP_FILE}" "${LSF_ERR}" -u all; then
+    echo "WARNING: bhist -u all failed, so this export holds only your own jobs." >&2
+    log_security_event "WARN" "LSF export: bhist -u all failed, exporting the caller's jobs only"
+    sje_lsf_bhist "${START_DATE}" "${END_DATE}" "${TEMP_FILE}" "${LSF_ERR}" \
+        || sje_die "bhist query failed" "$(head -20 "${LSF_ERR}")"
+fi
 
 echo "Parsing LSF output into CSV format..."
 

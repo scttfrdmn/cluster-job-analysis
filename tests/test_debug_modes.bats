@@ -31,19 +31,13 @@ mock_sacct() {
 }
 
 mock_bhist() {
-    local mock_dir="$TEST_DIR/mock_bin"
-    mkdir -p "$mock_dir"
-    printf '#!/bin/bash\ncat "%s"\n' "$FIXTURES/lsf/bhist_l.txt" > "$mock_dir/bhist"
-    chmod +x "$mock_dir/bhist"
-    export PATH="$mock_dir:$PATH"
+    install_mock_bhist "$TEST_DIR/mock_bin"
+    export PATH="$TEST_DIR/mock_bin:$PATH"
 }
 
 mock_qacct() {
-    local mock_dir="$TEST_DIR/mock_bin"
-    mkdir -p "$mock_dir"
-    printf '#!/bin/bash\ncat "%s"\n' "$FIXTURES/uge/qacct.txt" > "$mock_dir/qacct"
-    chmod +x "$mock_dir/qacct"
-    export PATH="$mock_dir:$PATH"
+    install_mock_qacct "$TEST_DIR/mock_bin"
+    export PATH="$TEST_DIR/mock_bin:$PATH"
 }
 
 mock_condor_history() {
