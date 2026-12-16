@@ -16,18 +16,18 @@ CHECKS_PASSED=0
 CHECKS_FAILED=0
 
 # Run unit/integration tests (bats)
-echo "Step 1: Running bats unit tests..."
+echo "Step 1: Running bats tests..."
 echo "================================================================"
 echo ""
 
 if command -v bats &> /dev/null; then
     if bats tests/; then
         echo ""
-        echo "✓ Unit tests passed"
+        echo "✓ bats tests passed"
         CHECKS_PASSED=$((CHECKS_PASSED + 1))
     else
         echo ""
-        echo "✗ Unit tests failed"
+        echo "✗ bats tests failed"
         CHECKS_FAILED=$((CHECKS_FAILED + 1))
     fi
 else
@@ -43,8 +43,26 @@ fi
 echo ""
 echo ""
 
+# Run Python unit tests (standard library unittest)
+echo "Step 2: Running Python unit tests..."
+echo "================================================================"
+echo ""
+
+if ./run_unit_tests.sh; then
+    echo ""
+    echo "✓ Python unit tests passed"
+    CHECKS_PASSED=$((CHECKS_PASSED + 1))
+else
+    echo ""
+    echo "✗ Python unit tests failed"
+    CHECKS_FAILED=$((CHECKS_FAILED + 1))
+fi
+
+echo ""
+echo ""
+
 # Run legacy test harness
-echo "Step 2: Running test harness..."
+echo "Step 3: Running test harness..."
 echo "================================================================"
 echo ""
 
@@ -61,8 +79,26 @@ fi
 echo ""
 echo ""
 
+# Run security fuzzing tests
+echo "Step 4: Running security tests..."
+echo "================================================================"
+echo ""
+
+if ./security_tests.sh; then
+    echo ""
+    echo "✓ Security tests passed"
+    CHECKS_PASSED=$((CHECKS_PASSED + 1))
+else
+    echo ""
+    echo "✗ Security tests failed"
+    CHECKS_FAILED=$((CHECKS_FAILED + 1))
+fi
+
+echo ""
+echo ""
+
 # Run Python linting (optional - only if ruff is installed)
-echo "Step 3: Running Python linter..."
+echo "Step 5: Running Python linter..."
 echo "================================================================"
 echo ""
 
@@ -90,7 +126,7 @@ echo ""
 echo ""
 
 # Run Bandit Python security scanner (optional)
-echo "Step 4: Running Bandit security scanner..."
+echo "Step 6: Running Bandit security scanner..."
 echo "================================================================"
 echo ""
 
@@ -116,7 +152,7 @@ echo ""
 echo ""
 
 # Run ShellCheck bash linter (optional)
-echo "Step 5: Running ShellCheck linter..."
+echo "Step 7: Running ShellCheck linter..."
 echo "================================================================"
 echo ""
 

@@ -163,20 +163,38 @@ def slurm_version_at_least(version, major, minor):
     return bool(m) and (int(m.group(1)), int(m.group(2))) >= (major, minor)
 
 
-def split_req_mem(req_mem):
-    """Return (value without suffix, basis): per_node, per_cpu, job or ''."""
+def split_req_mem(req_mem, job_total):
+    """Return (value without suffix, basis): per_node, per_cpu, job or ''.
+
+    job_total: whether a ReqMem without a suffix is the job's total, which it
+    is from Slurm 21.08 on.
+    """
     value = (req_mem or '').strip()
     if value.endswith('n'):
         return value[:-1], 'per_node'
     if value.endswith('c'):
         return value[:-1], 'per_cpu'
-    if value and REQMEM_IS_JOB_TOTAL:
+    if value and job_total:
         return value, 'job'
     return value, ''
 
 
-def runaway_flag(row):
-    """'yes', 'no', or '' (not checked / not judged)."""
+def read_snapshot_keys(lines):
+    """The (JobIDRaw, Submit) pairs in an squeue snapshot of 'id|submit' lines."""
+    keys = set()
+    for line in lines:
+        job_raw, _sep, submit = line.strip().partition('|')
+        if job_raw:
+            keys.add((job_raw.strip(), submit.strip()))
+    return keys
+
+
+def runaway_flag(row, snapshot_keys, judge_before):
+    """'yes', 'no', or '' (not checked / not judged).
+
+    snapshot_keys: the jobs squeue showed running, or None if there is no
+    snapshot. judge_before: jobs that started after this aren't judged.
+    """
     if snapshot_keys is None:
         return ''
     if not row.get('State', '').startswith('RUNNING'):
@@ -189,7 +207,8 @@ def runaway_flag(row):
     return 'no' if key in snapshot_keys else 'yes'
 
 
-def parse_duration_field(row, field):
+def parse_duration_field(row, field, unparsed):
+    """A duration column in seconds; values that can't be read go to unparsed[field]."""
     value = row.get(field, '')
     seconds = parse_slurm_duration(value)
     if seconds is None:
@@ -198,21 +217,40 @@ def parse_duration_field(row, field):
     return seconds
 
 
-def build_record(job):
+def new_context(scheduler='slurm', scheduler_version='unknown',
+                snapshot_keys=None, judge_before=None):
+    """What build_record needs besides the job, and the counts it keeps."""
+    return {
+        'scheduler': scheduler,
+        'scheduler_version': scheduler_version,
+        # From Slurm 21.08 on, sacct's ReqMem is the job's total and has no
+        # suffix. Older versions append 'n' (per node) or 'c' (per CPU).
+        'reqmem_is_job_total': slurm_version_at_least(scheduler_version, 21, 8),
+        'snapshot_keys': snapshot_keys,
+        'judge_before': judge_before,
+        'unparsed': {'TotalCPU': [], 'Elapsed': []},
+        'stats': {'orphan_steps': 0, 'malformed': 0, 'rejoined': 0,
+                  'runaway_jobs': 0, 'runaway_core_hours': 0.0},
+    }
+
+
+def build_record(job, ctx):
+    """The output row for one job: its sacct row plus merged step usage."""
     row = job['row']
-    cpu_seconds = parse_duration_field(row, 'TotalCPU')
-    walltime_seconds = parse_duration_field(row, 'Elapsed')
+    stats = ctx['stats']
+    cpu_seconds = parse_duration_field(row, 'TotalCPU', ctx['unparsed'])
+    walltime_seconds = parse_duration_field(row, 'Elapsed', ctx['unparsed'])
 
     # ReqMem: the suffix (older Slurm) or the version says what it counts.
     # The value is exported as reported; mem_req_basis records the basis.
-    mem_req, mem_req_basis = split_req_mem(row.get('ReqMem', ''))
+    mem_req, mem_req_basis = split_req_mem(row.get('ReqMem', ''), ctx['reqmem_is_job_total'])
 
     partition = row.get('Partition', '')
     qos = row.get('QOS', '')
     gpu_count, gpu_types = parse_tres_allocation(row.get('AllocTRES', ''))
     gpu_req, _req_types = parse_tres_allocation(row.get('ReqTRES', ''))
 
-    flag = runaway_flag(row)
+    flag = runaway_flag(row, ctx['snapshot_keys'], ctx['judge_before'])
     if flag == 'yes':
         stats['runaway_jobs'] += 1
         cpus = row.get('AllocCPUS', '')
@@ -220,8 +258,8 @@ def build_record(job):
             stats['runaway_core_hours'] += int(cpus) * float(walltime_seconds) / 3600
 
     record = {
-        'scheduler': scheduler,
-        'scheduler_version': scheduler_version,
+        'scheduler': ctx['scheduler'],
+        'scheduler_version': ctx['scheduler_version'],
         'user': row.get('User', ''),
         'group': row.get('Group', ''),
         'account': row.get('Account', ''),
@@ -269,6 +307,65 @@ def merge_usage(job, row):
         job['mem_total'] = total
 
 
+def split_row(line, header, jobname_idx, stats):
+    """One sacct --parsable2 line as a dict, or None if it can't be read.
+
+    parsable2 doesn't escape '|'. A job name is the only free-text field
+    requested, so extra pieces are folded back into it.
+    """
+    fields = line.split('|')
+    if len(fields) < len(header):
+        stats['malformed'] += 1
+        return None
+    if len(fields) > len(header):
+        if jobname_idx is None:
+            stats['malformed'] += 1
+            return None
+        extra = len(fields) - len(header)
+        fields[jobname_idx:jobname_idx + extra + 1] = [
+            '|'.join(fields[jobname_idx:jobname_idx + extra + 1])]
+        stats['rejoined'] += 1
+    return dict(zip(header, fields))
+
+
+def iter_jobs(lines, header, stats):
+    """Stream sacct rows, merging each job's step rows into it (#19).
+
+    Yields {'row': job row, 'max_rss': MB or None, 'mem_total': MB or None}
+    once the job's last step has been read. A step that doesn't follow its
+    job row is counted in stats['orphan_steps'] and skipped.
+    """
+    jobname_idx = header.index('JobName') if 'JobName' in header else None
+    current = None
+    for line in lines:
+        line = line.rstrip('\n')
+        if not line.strip():
+            continue
+        row = split_row(line, header, jobname_idx, stats)
+        if row is None:
+            continue
+
+        job_id = row.get('JobID', '')
+        if '.' in job_id:
+            # Step row (12345.batch, 12345.extern, 12345.0, 123_4.batch,
+            # 123+0.batch). Its usage is merged into the parent job.
+            parent = job_id.split('.', 1)[0]
+            if current is not None and parent == current['row'].get('JobID'):
+                merge_usage(current, row)
+            else:
+                stats['orphan_steps'] += 1
+            continue
+
+        if current is not None:
+            yield current
+        current = {'row': row, 'max_rss': None, 'mem_total': None}
+        # Older Slurm versions also put usage on the job row.
+        merge_usage(current, row)
+
+    if current is not None:
+        yield current
+
+
 if __name__ == '__main__':
     temp_file = sys.argv[1]
     output_file = sys.argv[2]
@@ -295,11 +392,6 @@ if __name__ == '__main__':
     ]
 
 
-    # From Slurm 21.08 on, sacct's ReqMem is the job's total and has no suffix.
-    # Older versions append 'n' (per node) or 'c' (per CPU).
-    REQMEM_IS_JOB_TOTAL = slurm_version_at_least(scheduler_version, 21, 8)
-
-
     # ---------------------------------------------------------------------------
     # Runaway check setup (#26)
     # ---------------------------------------------------------------------------
@@ -311,14 +403,13 @@ if __name__ == '__main__':
         if snapshot_dt is None:
             runaway_note = f"bad snapshot time {snapshot_time!r}"
         else:
-            snapshot_keys = set()
             with open(squeue_file) as fh:
-                for line in fh:
-                    job_raw, _sep, submit = line.strip().partition('|')
-                    if job_raw:
-                        snapshot_keys.add((job_raw.strip(), submit.strip()))
+                snapshot_keys = read_snapshot_keys(fh)
             judge_before = snapshot_dt - RUNAWAY_MARGIN
 
+    ctx = new_context(scheduler, scheduler_version, snapshot_keys, judge_before)
+    stats = ctx['stats']
+    unparsed = ctx['unparsed']
 
     # ---------------------------------------------------------------------------
     # Main loop: stream sacct output, merging step rows into their job (#19)
@@ -326,24 +417,18 @@ if __name__ == '__main__':
 
     coverage = dict.fromkeys(fieldnames, 0)
     n_records = 0
-    unparsed = {'TotalCPU': [], 'Elapsed': []}
-    stats = {'orphan_steps': 0, 'malformed': 0, 'rejoined': 0,
-             'runaway_jobs': 0, 'runaway_core_hours': 0.0}
-
 
     with open(temp_file) as infile, open(output_file, 'w', newline='') as csvfile:
         header_line = infile.readline()
         header = header_line.rstrip('\n').split('|') if header_line.strip() else []
         if VERBOSE:
             print(f"VERBOSE [{scheduler}]: sacct header fields: {header}", file=sys.stderr)
-        jobname_idx = header.index('JobName') if 'JobName' in header else None
 
         writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
         writer.writeheader()
 
-        def emit(job):
-            global n_records
-            record = build_record(job)
+        for job in iter_jobs(infile, header, stats):
+            record = build_record(job, ctx)
             if DEBUG:
                 debug_record(scheduler, record['job_id'], record, fieldnames)
             writer.writerow(record)
@@ -351,47 +436,6 @@ if __name__ == '__main__':
             for f in fieldnames:
                 if record[f]:
                     coverage[f] += 1
-
-        current = None
-        for line in infile:
-            line = line.rstrip('\n')
-            if not line.strip():
-                continue
-            fields = line.split('|')
-            if len(fields) < len(header):
-                stats['malformed'] += 1
-                continue
-            if len(fields) > len(header):
-                # parsable2 doesn't escape '|'; a job name is the only free-text
-                # field requested, so fold the extra pieces back into it.
-                if jobname_idx is None:
-                    stats['malformed'] += 1
-                    continue
-                extra = len(fields) - len(header)
-                fields[jobname_idx:jobname_idx + extra + 1] = [
-                    '|'.join(fields[jobname_idx:jobname_idx + extra + 1])]
-                stats['rejoined'] += 1
-            row = dict(zip(header, fields))
-
-            job_id = row.get('JobID', '')
-            if '.' in job_id:
-                # Step row (12345.batch, 12345.extern, 12345.0, 123_4.batch,
-                # 123+0.batch). Its usage is merged into the parent job.
-                parent = job_id.split('.', 1)[0]
-                if current is not None and parent == current['row'].get('JobID'):
-                    merge_usage(current, row)
-                else:
-                    stats['orphan_steps'] += 1
-                continue
-
-            if current is not None:
-                emit(current)
-            current = {'row': row, 'max_rss': None, 'mem_total': None}
-            # Older Slurm versions also put usage on the job row.
-            merge_usage(current, row)
-
-        if current is not None:
-            emit(current)
 
     print_field_coverage(coverage, n_records, fieldnames)
 
