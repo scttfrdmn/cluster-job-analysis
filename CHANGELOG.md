@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-15
+
 ### Added
 - **SLURM GPU usage**: `gpu_util_max` (percent) and `gpu_mem_max_mb`, the
   largest `gres/gpuutil` and `gres/gpumem` on any of the job's steps, from
