@@ -297,7 +297,7 @@ mock_config_command() {
     assert_csv_field "$csv_file" 3 Gres "gpu:a100:4(S:0-1),shard:8"
     assert_csv_field "$csv_file" 3 Partition gpu
     assert_csv_field "$csv_file" 3 State allocated
-    [ "$(stat -f %Lp "$csv_file" 2>/dev/null || stat -c %a "$csv_file")" = "600" ]
+    [ "$(stat -c %a "$csv_file" 2>/dev/null || stat -f %Lp "$csv_file")" = "600" ]
 }
 
 @test "SLURM export_slurm_cluster_config: nodes counted once, partitions per node" {
