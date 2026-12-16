@@ -32,11 +32,11 @@ fi
 # Detect PBS variant
 PBS_VARIANT="unknown"
 VERSION_OUTPUT=$(pbsnodes --version 2>&1 || echo "")
-if echo "${VERSION_OUTPUT}" | grep -qi "pbs pro"; then
+if grep -qi "pbs pro" <<< "${VERSION_OUTPUT}"; then
     PBS_VARIANT="PBS Pro"
-elif echo "${VERSION_OUTPUT}" | grep -qi "torque"; then
+elif grep -qi "torque" <<< "${VERSION_OUTPUT}"; then
     PBS_VARIANT="Torque"
-elif echo "${VERSION_OUTPUT}" | grep -qi "openpbs"; then
+elif grep -qi "openpbs" <<< "${VERSION_OUTPUT}"; then
     PBS_VARIANT="OpenPBS"
 else
     PBS_VARIANT="PBS"
@@ -46,17 +46,19 @@ echo "Detected PBS variant: ${PBS_VARIANT}"
 echo ""
 
 TEMP_FILE=$(mktemp)
-trap 'rm -f "$TEMP_FILE"' EXIT
+PBS_ERR=$(mktemp)
+trap 'rm -f "$TEMP_FILE" "$PBS_ERR"' EXIT
 
 echo "Querying all nodes with pbsnodes..."
 
 # Get all node information
 # -a = all nodes
 # -S = show also unavailable nodes
-pbsnodes -a > "${TEMP_FILE}" 2>&1 || {
+# (errors go to their own file: in the output they would be read as node names)
+if ! pbsnodes -a > "${TEMP_FILE}" 2> "${PBS_ERR}"; then
     echo "Warning: pbsnodes -a failed, trying without -a"
-    pbsnodes > "${TEMP_FILE}"
-}
+    pbsnodes > "${TEMP_FILE}" 2> "${PBS_ERR}" || sje_die "pbsnodes failed" "$(head -20 "${PBS_ERR}")"
+fi
 
 echo ""
 echo "Parsing pbsnodes output into CSV format..."

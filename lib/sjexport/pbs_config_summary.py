@@ -3,76 +3,65 @@
 import csv
 import sys
 
-if __name__ == '__main__':
-    with open(sys.argv[1]) as f:
-        reader = csv.DictReader(f)
-        nodes = list(reader)
 
-    print()
-    print(f"Total Nodes: {len(nodes)}")
-    print()
-
-    # Count by state
-    state_counts = {}
+def count_by(nodes, column):
+    """{value: number of nodes}, blank values counted as 'not reported'."""
+    counts = {}
     for node in nodes:
-        state = node['state_simplified']
-        state_counts[state] = state_counts.get(state, 0) + 1
+        value = node.get(column) or 'not reported'
+        counts[value] = counts.get(value, 0) + 1
+    return counts
 
-    print("Nodes by State:")
-    for state in sorted(state_counts.keys()):
-        count = state_counts[state]
-        pct = count / len(nodes) * 100
-        print(f"  {state:15s}: {count:4d} nodes ({pct:5.1f}%)")
-    print()
 
-    # Count CPUs
-    total_cpus = 0
+def whole(value):
+    """A non-negative whole number from a CSV cell, or None."""
+    return int(value) if (value or '').isdigit() else None
+
+
+def summary_lines(nodes):
+    """The summary report for the node rows, as a list of lines."""
+    out = ['', f"Total Nodes: {len(nodes)}", '']
+    if not nodes:
+        return out + ['=' * 80]
+
+    out.append("Nodes by State:")
+    for state, count in sorted(count_by(nodes, 'state_simplified').items()):
+        out.append(f"  {state:15s}: {count:4d} nodes ({count / len(nodes) * 100:5.1f}%)")
+    out.append('')
+
     cpu_counts = {}
     for node in nodes:
-        cpus_str = node['cpus']
-        if cpus_str and cpus_str.isdigit():
-            cpus = int(cpus_str)
-            total_cpus += cpus
+        cpus = whole(node.get('cpus'))
+        if cpus is not None:
             cpu_counts[cpus] = cpu_counts.get(cpus, 0) + 1
-
-    print(f"Total CPUs: {total_cpus:,}")
-    print()
-
+    out.append(f"Total CPUs: {sum(c * n for c, n in cpu_counts.items()):,}")
+    out.append('')
     if cpu_counts:
-        print("CPUs per Node Distribution:")
-        for cpus in sorted(cpu_counts.keys()):
+        out.append("CPUs per Node Distribution:")
+        for cpus in sorted(cpu_counts):
             count = cpu_counts[cpus]
-            total = cpus * count
-            print(f"  {cpus:3d} CPUs: {count:4d} nodes = {total:,} total CPUs")
-        print()
+            out.append(f"  {cpus:3d} CPUs: {count:4d} nodes = {cpus * count:,} total CPUs")
+        out.append('')
 
-    # Memory summary
-    nodes_with_memory = [n for n in nodes if n['memory_mb'] and n['memory_mb'].isdigit() and int(n['memory_mb']) > 0]
-    if nodes_with_memory:
-        total_memory_mb = sum(int(n['memory_mb']) for n in nodes_with_memory)
-        total_memory_tb = total_memory_mb / 1024 / 1024
-        print(f"Total Memory: {total_memory_tb:.1f} TB ({len(nodes_with_memory)} nodes with memory info)")
-        print()
+    memory = [whole(n.get('memory_mb')) for n in nodes]
+    memory = [m for m in memory if m]
+    if memory:
+        out.append(f"Total Memory: {sum(memory) / 1024 / 1024:.1f} TB "
+                   f"({len(memory)} nodes with memory info)")
+        out.append('')
 
-    # Node types
-    type_counts = {}
-    for node in nodes:
-        ntype = node['node_type']
-        type_counts[ntype] = type_counts.get(ntype, 0) + 1
+    out.append("Node Types:")
+    for ntype, count in sorted(count_by(nodes, 'node_type').items()):
+        out.append(f"  {ntype:10s}: {count:4d} nodes ({count / len(nodes) * 100:5.1f}%)")
 
-    print("Node Types:")
-    for ntype in sorted(type_counts.keys()):
-        count = type_counts[ntype]
-        pct = count / len(nodes) * 100
-        print(f"  {ntype:10s}: {count:4d} nodes ({pct:5.1f}%)")
+    gpus = [whole(n.get('gpus')) for n in nodes]
+    gpus = [g for g in gpus if g]
+    if gpus:
+        out += ['', "GPU Details:", f"  GPU Nodes: {len(gpus)}", f"  Total GPUs: {sum(gpus)}"]
 
-    # GPU nodes
-    gpu_nodes = [n for n in nodes if n.get('gpus') and int(n.get('gpus', '0')) > 0]
-    if gpu_nodes:
-        total_gpus = sum(int(n['gpus']) for n in gpu_nodes)
-        print("\nGPU Details:")
-        print(f"  GPU Nodes: {len(gpu_nodes)}")
-        print(f"  Total GPUs: {total_gpus}")
+    return out + ['', '=' * 80]
 
-    print()
-    print("="*80)
+
+if __name__ == '__main__':
+    with open(sys.argv[1]) as f:
+        print('\n'.join(summary_lines(list(csv.DictReader(f)))))

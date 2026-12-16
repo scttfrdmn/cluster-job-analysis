@@ -1,147 +1,106 @@
-"""PBS cluster configuration: parse pbsnodes output into a node CSV."""
+"""PBS cluster configuration: parse pbsnodes -a output into a node CSV.
+
+PBS Pro and OpenPBS print one block per node: the name in column 1, then
+indented "key = value" lines (pcpus, resources_available.ncpus,
+resources_available.mem, resources_available.ngpus, ...). Torque prints np,
+gpus and properties as their own lines, and the memory inside the status
+line: "status = rectime=...,ncpus=16,physmem=65842412kb,totmem=...".
+"""
 
 import csv
-import re
 import sys
+
+from sjexport.pbs_jobs import pbs_mem_mb
+
+FIELDNAMES = [
+    'hostname', 'cpus', 'memory_mb', 'node_type', 'state',
+    'state_simplified', 'gpus', 'properties'
+]
+
+# CPU count attributes, best first: what the scheduler hands out, then
+# Torque's np, then PBS Pro's physical count
+CPU_KEYS = ('resources_available.ncpus', 'np', 'pcpus')
+GPU_KEYS = ('resources_available.ngpus', 'gpus')
+PROPERTY_KEYS = ('properties', 'resources_available.feature')
+
+
+def status_values(status):
+    """Split Torque's "rectime=1,physmem=65842412kb,..." status into a dict."""
+    values = {}
+    for item in status.split(','):
+        key, sep, value = item.partition('=')
+        if sep:
+            values[key.strip()] = value.strip()
+    return values
+
+
+def parse_pbsnodes(lines):
+    """Parse pbsnodes -a output into one {attribute: value} dict per node."""
+    nodes = []
+    current = None
+    for raw in lines:
+        line = raw.rstrip('\r\n')
+        if not line.strip():
+            continue
+        if not line[0].isspace():
+            current = {'hostname': line.strip()}
+            nodes.append(current)
+            continue
+        key, sep, value = line.strip().partition('=')
+        if current is not None and sep:
+            current[key.strip()] = value.strip()
+    return nodes
+
+
+def simplify_state(state):
+    """free -> idle, job-* or busy -> allocated, down or offline -> down; else as is."""
+    state = state.lower()
+    if not state:
+        return ''
+    if 'down' in state or 'offline' in state:
+        return 'down'
+    if 'free' in state:
+        return 'idle'
+    if 'job' in state or 'busy' in state:
+        return 'allocated'
+    return state
+
+
+def node_row(attrs):
+    """Build the CSV row for one node. What pbsnodes didn't report stays blank (#25)."""
+    cpus = next((attrs[k] for k in CPU_KEYS if attrs.get(k, '').isdigit()), '')
+    gpus = next((attrs[k] for k in GPU_KEYS if attrs.get(k, '').isdigit()), '')
+    properties = next((attrs[k] for k in PROPERTY_KEYS if attrs.get(k)), '')
+
+    # PBS Pro sizes without a unit are bytes; Torque's physmem carries "kb".
+    memory_mb = pbs_mem_mb(attrs.get('resources_available.mem', ''), 'b')
+    if not memory_mb:
+        memory_mb = pbs_mem_mb(status_values(attrs.get('status', '')).get('physmem', ''), 'kb')
+
+    # node_type is derived, so it is always filled
+    is_gpu = (gpus.isdigit() and int(gpus) > 0) or 'gpu' in properties.lower() \
+        or 'gpu' in attrs.get('gpu_status', '').lower()
+    state = attrs.get('state', '')
+    return {
+        'hostname': attrs['hostname'],
+        'cpus': cpus,
+        'memory_mb': memory_mb,
+        'node_type': 'gpu' if is_gpu else 'compute',
+        'state': state,
+        'state_simplified': simplify_state(state),
+        'gpus': gpus,
+        'properties': properties,
+    }
+
 
 if __name__ == '__main__':
     with open(sys.argv[1]) as f:
-        lines = f.readlines()
-
-    nodes = []
-    current_node = {}
-
-    for line in lines:
-        line = line.rstrip()
-
-        # New node starts with non-indented name
-        if line and not line.startswith(' ') and not line.startswith('\t'):
-            # Save previous node
-            if current_node and 'hostname' in current_node:
-                nodes.append(current_node)
-
-            # Start new node
-            current_node = {'hostname': line.strip()}
-            continue
-
-        # Skip empty lines
-        if not line.strip():
-            continue
-
-        # Parse attribute lines (indented, format: key = value)
-        line = line.strip()
-        if '=' in line:
-            # Split on first '='
-            key, value = line.split('=', 1)
-            key = key.strip()
-            value = value.strip()
-
-            # Map PBS attributes to our fields
-            if key == 'state':
-                current_node['state'] = value
-
-            elif key == 'np' or key == 'pcpus':
-                # np = number of processors (Torque)
-                # pcpus = physical CPUs (PBS Pro)
-                current_node['cpus'] = value
-
-            elif key == 'resources_available.ncpus':
-                # PBS Pro format
-                current_node['cpus'] = value
-
-            elif key == 'resources_available.mem':
-                # Memory in PBS Pro
-                mem_str = value.lower()
-                # Parse formats: "128gb", "131072mb", "128000000kb"
-                mem_match = re.match(r'(\d+)(gb|mb|kb)?', mem_str)
-                if mem_match:
-                    mem_value = int(mem_match.group(1))
-                    mem_unit = mem_match.group(2) if mem_match.group(2) else 'kb'
-
-                    # Convert to MB
-                    if mem_unit == 'gb':
-                        mem_mb = mem_value * 1024
-                    elif mem_unit == 'kb':
-                        mem_mb = mem_value // 1024
-                    else:  # mb
-                        mem_mb = mem_value
-
-                    current_node['memory_mb'] = str(mem_mb)
-
-            elif key == 'totmem' or key == 'physmem':
-                # Torque format (in KB)
-                try:
-                    mem_kb = int(value.replace('kb', ''))
-                    mem_mb = mem_kb // 1024
-                    current_node['memory_mb'] = str(mem_mb)
-                except (TypeError, ValueError, OverflowError, OSError):
-                    pass  # not a number or time: leave the field blank
-
-            elif key == 'gpus':
-                current_node['gpus'] = value
-
-            elif key == 'resources_available.ngpus':
-                current_node['gpus'] = value
-
-            elif key == 'gpu_status':
-                # Parse GPU info if present
-                if value and 'gpu' in value.lower():
-                    current_node['node_type'] = 'gpu'
-
-            elif key == 'properties' or key == 'resources_available.feature':
-                # Node properties/features
-                current_node['properties'] = value
-                # Check for GPU in properties
-                if 'gpu' in value.lower():
-                    current_node['node_type'] = 'gpu'
-
-    # Add last node
-    if current_node and 'hostname' in current_node:
-        nodes.append(current_node)
-
-    print(f"Parsed {len(nodes)} nodes", file=sys.stderr)
-
-    # Set defaults and node types
-    for node in nodes:
-        # Default values
-        if 'cpus' not in node:
-            node['cpus'] = '1'
-        if 'memory_mb' not in node:
-            node['memory_mb'] = '0'
-        if 'state' not in node:
-            node['state'] = 'unknown'
-
-        # Determine node type
-        if 'node_type' not in node:
-            if node.get('gpus') and int(node.get('gpus', '0')) > 0:
-                node['node_type'] = 'gpu'
-            else:
-                node['node_type'] = 'compute'
-
-        # Simplify state
-        # PBS states: free, job-exclusive, job-sharing, busy, down, offline, etc.
-        state = node['state'].lower()
-        if 'free' in state:
-            node['state_simplified'] = 'idle'
-        elif 'job' in state or 'busy' in state:
-            node['state_simplified'] = 'allocated'
-        elif 'down' in state or 'offline' in state:
-            node['state_simplified'] = 'down'
-        else:
-            node['state_simplified'] = state
-
-    # Write CSV
-    fieldnames = [
-        'hostname', 'cpus', 'memory_mb', 'node_type', 'state',
-        'state_simplified', 'gpus', 'properties'
-    ]
+        rows = [node_row(attrs) for attrs in parse_pbsnodes(f)]
+    print(f"Parsed {len(rows)} nodes", file=sys.stderr)
 
     with open(sys.argv[2], 'w', newline='') as csvfile:
-        writer = csv.DictWriter(csvfile, fieldnames=fieldnames, extrasaction='ignore')
+        writer = csv.DictWriter(csvfile, fieldnames=FIELDNAMES)
         writer.writeheader()
-        for node in nodes:
-            # Ensure all fields exist
-            row = {k: node.get(k, '') for k in fieldnames}
-            writer.writerow(row)
+        writer.writerows(rows)
 
-    print(f"Wrote {len(nodes)} nodes to {sys.argv[2]}", file=sys.stderr)
+    print(f"Wrote {len(rows)} nodes to {sys.argv[2]}", file=sys.stderr)

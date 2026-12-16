@@ -12,7 +12,8 @@ load_validation() {
 sje_module_for() {
     case "$1:$2" in
         export_with_users.sh:1) echo slurm_jobs ;;
-        export_slurm_cluster_config.sh:1) echo slurm_config_summary ;;
+        export_slurm_cluster_config.sh:1) echo slurm_config ;;
+        export_slurm_cluster_config.sh:2) echo slurm_config_summary ;;
         export_lsf_comprehensive.sh:1) echo lsf_jobs ;;
         export_lsf_data.sh:1) echo lsf_jobs_basic ;;
         export_lsf_cluster_config.sh:1) echo lsf_config ;;

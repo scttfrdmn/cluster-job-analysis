@@ -3,77 +3,78 @@
 import csv
 import sys
 
-if __name__ == '__main__':
+
+def whole(value):
+    """A non-negative whole number from a CSV cell, or None."""
+    return int(value) if (value or '').isdigit() else None
+
+
+def base_state(state):
+    """sinfo's state without its flags: "idle*" -> "idle", "mixed+drain" -> "mixed"."""
+    return state.split('+')[0].rstrip('*~#!%$@^-') or 'not reported'
+
+
+def summarize(rows):
+    """Nodes (each once) and partitions (each node once per partition) from the sinfo rows."""
     nodes = {}
-    with open(sys.argv[1]) as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            node = row['NodeName']
-            nodes[node] = {
-                'cpus': int(row['CPUs']) if row['CPUs'].isdigit() else 0,
-                'memory': int(row['Memory']) if row['Memory'].isdigit() else 0,
-                'gres': row['Gres'],
-                'partition': row['Partition'],
-                'state': row['State']
-            }
-
-    print("="*80)
-    print("SLURM CLUSTER CONFIGURATION SUMMARY")
-    print("="*80)
-    print()
-    print(f"Total Nodes: {len(nodes)}")
-    print()
-
-    # Count by state
-    states = {}
-    for info in nodes.values():
-        state = info['state'].split('+')[0].split('*')[0]  # Remove flags
-        states[state] = states.get(state, 0) + 1
-
-    print("Nodes by State:")
-    for state, count in sorted(states.items()):
-        print(f"  {state:15s}: {count:4d} nodes")
-    print()
-
-    # Count CPUs
-    total_cpus = sum(n['cpus'] for n in nodes.values())
-    cpu_counts = {}
-    for info in nodes.values():
-        cpus = info['cpus']
-        cpu_counts[cpus] = cpu_counts.get(cpus, 0) + 1
-
-    print(f"Total CPUs: {total_cpus:,}")
-    print()
-    print("CPUs per Node Distribution:")
-    for cpus, count in sorted(cpu_counts.items()):
-        print(f"  {cpus:3d} CPUs: {count:4d} nodes ({count*cpus:,} total CPUs)")
-    print()
-
-    # GPU nodes
-    gpu_nodes = [n for n, info in nodes.items() if info['gres'] and 'gpu' in info['gres'].lower()]
-    print(f"GPU Nodes: {len(gpu_nodes)}")
-    if gpu_nodes:
-        print("  GPU Types:")
-        gpu_types = {}
-        for node in gpu_nodes:
-            gres = nodes[node]['gres']
-            gpu_types[gres] = gpu_types.get(gres, 0) + 1
-        for gtype, count in sorted(gpu_types.items()):
-            print(f"    {gtype}: {count} nodes")
-    print()
-
-    # Partitions
     partitions = {}
-    for info in nodes.values():
-        part = info['partition']
-        if part not in partitions:
-            partitions[part] = {'nodes': 0, 'cpus': 0}
-        partitions[part]['nodes'] += 1
-        partitions[part]['cpus'] += info['cpus']
+    for row in rows:
+        name = row['NodeName']
+        nodes.setdefault(name, row)
+        part = (row.get('Partition') or '').rstrip('*') or 'not reported'
+        stats = partitions.setdefault(part, {'nodes': set(), 'cpus': 0})
+        if name not in stats['nodes']:
+            stats['nodes'].add(name)
+            stats['cpus'] += whole(row.get('CPUs')) or 0
+    return nodes, partitions
 
-    print("Partitions:")
+
+def summary_lines(rows):
+    """The summary report for the sinfo rows, as a list of lines."""
+    nodes, partitions = summarize(rows)
+    out = ['=' * 80, 'SLURM CLUSTER CONFIGURATION SUMMARY', '=' * 80, '',
+           f"Total Nodes: {len(nodes)}", '']
+
+    states = {}
+    for node in nodes.values():
+        state = base_state(node.get('State') or '')
+        states[state] = states.get(state, 0) + 1
+    out.append("Nodes by State:")
+    for state, count in sorted(states.items()):
+        out.append(f"  {state:15s}: {count:4d} nodes")
+    out.append('')
+
+    cpu_counts = {}
+    for node in nodes.values():
+        cpus = whole(node.get('CPUs'))
+        if cpus is not None:
+            cpu_counts[cpus] = cpu_counts.get(cpus, 0) + 1
+    out.append(f"Total CPUs: {sum(c * n for c, n in cpu_counts.items()):,}")
+    out.append('')
+    if cpu_counts:
+        out.append("CPUs per Node Distribution:")
+        for cpus, count in sorted(cpu_counts.items()):
+            out.append(f"  {cpus:3d} CPUs: {count:4d} nodes ({count * cpus:,} total CPUs)")
+        out.append('')
+
+    gpu_types = {}
+    for node in nodes.values():
+        gres = node.get('Gres') or ''
+        if 'gpu' in gres.lower():
+            gpu_types[gres] = gpu_types.get(gres, 0) + 1
+    out.append(f"GPU Nodes: {sum(gpu_types.values())}")
+    if gpu_types:
+        out.append("  GPU Types:")
+        for gtype, count in sorted(gpu_types.items()):
+            out.append(f"    {gtype}: {count} nodes")
+    out.append('')
+
+    out.append("Partitions:")
     for part, stats in sorted(partitions.items()):
-        print(f"  {part:20s}: {stats['nodes']:4d} nodes, {stats['cpus']:6,} CPUs")
+        out.append(f"  {part:20s}: {len(stats['nodes']):4d} nodes, {stats['cpus']:6,} CPUs")
+    return out + ['', '=' * 80]
 
-    print()
-    print("="*80)
+
+if __name__ == '__main__':
+    with open(sys.argv[1]) as f:
+        print('\n'.join(summary_lines(list(csv.DictReader(f)))))

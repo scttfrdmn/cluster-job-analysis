@@ -1,0 +1,8 @@
+gpu001|32|257000|gpu:v100:4|gpu|mixed|16/16/0/32
+gpu002|32|257000|gpu:v100:4|gpu|idle|0/32/0/32
+gpu003|48|515000|gpu:a100:4(S:0-1),shard:8|gpu|allocated|48/0/0/48
+node101|64|257000|(null)|compute*|idle|0/64/0/64
+node101|64|257000|(null)|long|idle|0/64/0/64
+node102|64|257000|(null)|compute*|allocated|64/0/0/64
+node102|64|257000|(null)|long|allocated|64/0/0/64
+node103|64|257000|(null)|compute*|down*|0/0/64/64
