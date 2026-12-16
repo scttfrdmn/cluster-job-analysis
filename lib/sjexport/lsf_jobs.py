@@ -24,12 +24,20 @@ prints the same header and event lines, then an accounting table
 """
 
 import csv
+import json
 import os
 import re
 import sys
+import tempfile
+from collections import OrderedDict
 from datetime import datetime, timedelta
 
-from sjexport.common import debug_record, field_coverage_summary
+from sjexport.common import ExportStats, FieldCoverage, debug_record
+
+try:
+    import sqlite3
+except ImportError:  # a Python built without it: bacct is indexed in memory
+    sqlite3 = None
 
 VERBOSE = os.environ.get('VERBOSE', '0') == '1'
 DEBUG   = os.environ.get('DEBUG',   '0') == '1'
@@ -267,23 +275,27 @@ def finish_record(record):
 
 
 def parse_bhist_records(lines, ref=None):
-    """Parse bhist -l or bacct -l output into one record dict per job.
+    """Parse bhist -l or bacct -l output into a list of records (see iter_bhist_records)."""
+    return list(iter_bhist_records(lines, ref))
+
+
+def iter_bhist_records(lines, ref=None):
+    """Yield one record dict per job from bhist -l or bacct -l output, as it is read.
 
     ref is the end of the export range, for times printed without a year.
     """
-    records = []
     current = None
     table_header = None
     for line in unwrap_lines(lines):
         header = parse_job_header(line)
         if header is not None:
             if current is not None:
-                records.append(finish_record(current))
+                yield finish_record(current)
             current, table_header = header, None
             continue
         if line.startswith('-----'):
             if current is not None:
-                records.append(finish_record(current))
+                yield finish_record(current)
             current, table_header = None, None
             continue
         if current is None:
@@ -305,27 +317,136 @@ def parse_bhist_records(lines, ref=None):
         elif len(tokens) >= 3 and all(TABLE_HEADER_RE.match(t) for t in tokens):
             table_header = tokens
     if current is not None:
-        records.append(finish_record(current))
-    return records
+        yield finish_record(current)
+
+
+def fill_blanks(record, other):
+    """Copy into record each value other has and record lacks."""
+    for key, value in other.items():
+        if value and not record.get(key):
+            record[key] = value
+
+
+class MemoryIndex:
+    """bacct records by job ID, in bacct's order; a repeated ID fills the first one's blanks."""
+
+    def __init__(self, acct_records=()):
+        self.by_id = OrderedDict()
+        for acct in acct_records:
+            if acct['job_id'] in self.by_id:
+                fill_blanks(self.by_id[acct['job_id']], acct)
+            else:
+                self.by_id[acct['job_id']] = acct
+
+    def __len__(self):
+        return len(self.by_id)
+
+    def pop(self, job_id):
+        """The record for job_id, removed from the index, or None."""
+        return self.by_id.pop(job_id, None)
+
+    def drain(self):
+        """Yield the records not popped, in bacct's order, and empty the index."""
+        while self.by_id:
+            yield self.by_id.popitem(last=False)[1]
+
+    def close(self):
+        self.by_id.clear()
+
+
+def compact(record):
+    """A record as JSON, without its blank values: only values fill blanks."""
+    return json.dumps({k: v for k, v in record.items() if v or k == 'job_id'},
+                      separators=(',', ':'))
+
+
+class SqliteIndex:
+    """A MemoryIndex kept in a temporary SQLite file, so memory stays flat.
+
+    bacct prints a record for every job in the range; held as dicts they take
+    over 1 KB each, so a million jobs would need more than a gigabyte. The
+    file is owner-only (mkstemp) and close() removes it.
+    """
+
+    def __init__(self, acct_records=(), directory=None):
+        fd, self.path = tempfile.mkstemp(prefix='sje-bacct-', suffix='.db', dir=directory)
+        os.close(fd)
+        self.db = sqlite3.connect(self.path)
+        self.count = 0
+        try:
+            # A scratch file: no journal and no syncing, since nothing needs to
+            # survive a crash, and a bounded page cache (64 MB), which holds
+            # the whole index for about 100K jobs
+            self.db.execute('PRAGMA journal_mode = OFF')
+            self.db.execute('PRAGMA synchronous = OFF')
+            self.db.execute('PRAGMA cache_size = -65536')
+            self.db.execute('CREATE TABLE acct (job_id TEXT PRIMARY KEY, seq INTEGER, data TEXT)')
+            with self.db:
+                for seq, acct in enumerate(acct_records):
+                    if self.db.execute('INSERT OR IGNORE INTO acct VALUES (?, ?, ?)',
+                                       (acct['job_id'], seq, compact(acct))).rowcount:
+                        self.count += 1
+                        continue
+                    # A repeated job: fill the first record's blanks, keep its place
+                    first_seq, data = self.db.execute(
+                        'SELECT seq, data FROM acct WHERE job_id = ?', (acct['job_id'],)).fetchone()
+                    first = json.loads(data)
+                    fill_blanks(first, acct)
+                    self.db.execute('UPDATE acct SET data = ? WHERE job_id = ? AND seq = ?',
+                                    (compact(first), acct['job_id'], first_seq))
+        except BaseException:
+            self.close()
+            raise
+
+    def __len__(self):
+        return self.count
+
+    def pop(self, job_id):
+        row = self.db.execute('SELECT data FROM acct WHERE job_id = ?', (job_id,)).fetchone()
+        if row is None:
+            return None
+        self.db.execute('DELETE FROM acct WHERE job_id = ?', (job_id,))
+        self.count -= 1
+        return json.loads(row[0])
+
+    def drain(self):
+        for (data,) in self.db.execute('SELECT data FROM acct ORDER BY seq').fetchall():
+            yield json.loads(data)
+        self.db.execute('DELETE FROM acct')
+        self.count = 0
+
+    def close(self):
+        if self.db is not None:
+            self.db.close()
+            self.db = None
+        if os.path.exists(self.path):
+            os.unlink(self.path)
+
+
+def index_accounting(acct_records, on_disk=False):
+    """An index of bacct records for iter_merged: on disk (SqliteIndex) if asked and possible."""
+    if on_disk and sqlite3 is not None:
+        return SqliteIndex(acct_records)
+    return MemoryIndex(acct_records)
+
+
+def iter_merged(records, acct_index):
+    """Yield the bhist records with blanks filled from bacct's, then the jobs only bacct has.
+
+    acct_index (from index_accounting) is emptied as it goes. bhist's records
+    stream through.
+    """
+    for record in records:
+        acct = acct_index.pop(record['job_id'])
+        if acct is not None:
+            fill_blanks(record, acct)
+        yield record
+    yield from acct_index.drain()
 
 
 def merge_accounting(records, acct_records):
     """Fill blanks in the bhist records from bacct's, and add the jobs only bacct has."""
-    by_id = {}
-    merged = []
-    for record in records:
-        merged.append(record)
-        by_id[record['job_id']] = record
-    for acct in acct_records:
-        record = by_id.get(acct['job_id'])
-        if record is None:
-            merged.append(acct)
-            by_id[acct['job_id']] = acct
-            continue
-        for key, value in acct.items():
-            if value and not record.get(key):
-                record[key] = value
-    return merged
+    return list(iter_merged(records, index_accounting(acct_records)))
 
 
 def range_end(value):
@@ -354,67 +475,51 @@ if __name__ == '__main__':
     scheduler_version = sys.argv[6] if len(sys.argv) > 6 else 'unknown'
     ref = range_end(sys.argv[7] if len(sys.argv) > 7 else None)
 
-    print("Parsing bhist output...", file=sys.stderr)
-    with open(temp_file) as f:
-        records = parse_bhist_records(f, ref)
-    print(f"Parsed {len(records)} job records from bhist", file=sys.stderr)
-
+    # bacct is read first and indexed by job, on disk; bhist's records then
+    # stream through, each written as it is read.
+    acct_index = MemoryIndex()
     if have_bacct and bacct_file:
         print("Parsing bacct output for resource usage...", file=sys.stderr)
         with open(bacct_file) as f:
-            acct_records = parse_bhist_records(f, ref)
-        before = len(records)
-        records = merge_accounting(records, acct_records)
-        print(f"Read {len(acct_records)} bacct records; {len(records) - before} jobs "
-              "were only in bacct", file=sys.stderr)
+            acct_index = index_accounting(iter_bhist_records(f, ref), on_disk=True)
+    acct_count = len(acct_index)
 
-    output_records = []
+    print("Parsing bhist output...", file=sys.stderr)
+    coverage = FieldCoverage(FIELDNAMES)
+    stats = ExportStats()
     sparse_count = 0
-    for rec in records:
-        row = job_output_row(rec, scheduler, scheduler_version)
+    seen = {'bhist': 0}
 
-        # Warn if key timing fields are all empty — likely an unrecognised bhist format
-        if not row['submit_time'] and not row['start_time'] and not row['end_time']:
-            sparse_count += 1
+    def counted(records):
+        for record in records:
+            seen['bhist'] += 1
+            yield record
 
-        if DEBUG:
-            debug_record(scheduler, row['job_id'], row, FIELDNAMES)
+    try:
+        with open(temp_file) as f, open(output_file, 'w', newline='') as csvfile:
+            writer = csv.DictWriter(csvfile, fieldnames=FIELDNAMES)
+            writer.writeheader()
+            for rec in iter_merged(counted(iter_bhist_records(f, ref)), acct_index):
+                row = job_output_row(rec, scheduler, scheduler_version)
+                # Warn if key timing fields are all empty — likely an unrecognised bhist format
+                if not row['submit_time'] and not row['start_time'] and not row['end_time']:
+                    sparse_count += 1
+                if DEBUG:
+                    debug_record(scheduler, row['job_id'], row, FIELDNAMES)
+                writer.writerow(row)
+                coverage.add(row)
+                stats.add(row)
+    finally:
+        acct_index.close()
 
-        output_records.append(row)
-
+    print(f"Parsed {seen['bhist']} job records from bhist", file=sys.stderr)
+    if have_bacct and bacct_file:
+        print(f"Read {acct_count} bacct records; {coverage.records - seen['bhist']} jobs "
+              "were only in bacct", file=sys.stderr)
     if sparse_count:
-        print(f"Warning: {sparse_count}/{len(output_records)} records have no time fields — "
+        print(f"Warning: {sparse_count}/{coverage.records} records have no time fields — "
               "bhist field names may differ from expected. Check scheduler version.",
               file=sys.stderr)
-
-    # Write CSV with standardized columns
-    with open(output_file, 'w', newline='') as csvfile:
-        writer = csv.DictWriter(csvfile, fieldnames=FIELDNAMES)
-        writer.writeheader()
-        writer.writerows(output_records)
-
-    field_coverage_summary(output_records, FIELDNAMES)
-    print(f"Wrote {len(output_records)} records to {output_file}", file=sys.stderr)
-
-    # Print statistics
-    print("\n" + "="*80, file=sys.stderr)
-    print("EXPORT STATISTICS", file=sys.stderr)
-    print("="*80, file=sys.stderr)
-
-    unique_users = len({r['user'] for r in output_records if r['user']})
-    unique_groups = len({r['group'] for r in output_records if r['group']})
-    unique_queues = len({r['queue'] for r in output_records if r['queue']})
-
-    print(f"\nJobs exported: {len(output_records):,}", file=sys.stderr)
-    print(f"Unique users: {unique_users:,}", file=sys.stderr)
-    print(f"Unique groups: {unique_groups:,}", file=sys.stderr)
-    print(f"Unique queues: {unique_queues:,}", file=sys.stderr)
-
-    # Date range
-    dates_with_jobs = [r['submit_time'] for r in output_records if r['submit_time']]
-    if dates_with_jobs:
-        min_date = min(dates_with_jobs)
-        max_date = max(dates_with_jobs)
-        print(f"Date range: {min_date[:10]} to {max_date[:10]}", file=sys.stderr)
-
-    print(file=sys.stderr)
+    coverage.report()
+    print(f"Wrote {coverage.records} records to {output_file}", file=sys.stderr)
+    stats.report()

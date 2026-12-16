@@ -1,12 +1,18 @@
 """sjexport.lsf_jobs: bhist -l and bacct -l parsing."""
 import os
+import stat
+import tempfile
 import unittest
 from datetime import datetime
 
 from sjexport.lsf_jobs import (
     FIELDNAMES,
+    SqliteIndex,
     apply_event,
     guess_year,
+    index_accounting,
+    iter_bhist_records,
+    iter_merged,
     job_output_row,
     lsf_mem_mb,
     merge_accounting,
@@ -276,6 +282,72 @@ class MergeAccountingTest(unittest.TestCase):
     def test_blank_values_are_filled(self):
         merged = merge_accounting([{'job_id': '1', 'mem_used': ''}], [{'job_id': '1', 'mem_used': '5'}])
         self.assertEqual(merged, [{'job_id': '1', 'mem_used': '5'}])
+
+    def test_a_repeated_bacct_job_fills_the_first(self):
+        merged = merge_accounting([], [{'job_id': '7', 'mem_used': '', 'queue': 'q'},
+                                       {'job_id': '7', 'mem_used': '9', 'queue': 'other'}])
+        self.assertEqual(merged, [{'job_id': '7', 'mem_used': '9', 'queue': 'q'}])
+
+    def test_bhist_streams_through(self):
+        # iter_merged reads bhist's records one at a time and empties the index
+        index = index_accounting([{'job_id': '2', 'mem_used': '5'}, {'job_id': '3', 'mem_used': '6'}])
+        read = []
+
+        def bhist():
+            for job_id in ('1', '2'):
+                read.append(job_id)
+                yield {'job_id': job_id}
+        merged = iter_merged(bhist(), index)
+        self.assertEqual(next(merged), {'job_id': '1'})
+        self.assertEqual(read, ['1'])  # not read ahead
+        self.assertEqual(list(merged), [{'job_id': '2', 'mem_used': '5'},
+                                        {'job_id': '3', 'mem_used': '6'}])
+        self.assertEqual(len(index), 0)
+
+    def test_on_disk_index_merges_the_same(self):
+        bhist, bacct = fixture('bhist_l.txt'), fixture('bacct_l.txt')
+        in_memory = list(iter_merged(fixture('bhist_l.txt'), index_accounting(bacct)))
+        index = index_accounting(fixture('bacct_l.txt'), on_disk=True)
+        self.assertIsInstance(index, SqliteIndex)
+        try:
+            self.assertEqual(list(iter_merged(bhist, index)), in_memory)
+        finally:
+            index.close()
+
+    def test_on_disk_index(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        index = SqliteIndex([{'job_id': '5', 'mem_used': ''}, {'job_id': '2', 'mem_used': '1'},
+                             {'job_id': '5', 'mem_used': '7', 'queue': 'q'}], directory=tmp.name)
+        path = index.path
+        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+        self.assertEqual(len(index), 2)
+        self.assertIsNone(index.pop('9'))
+        self.assertEqual(index.pop('2'), {'job_id': '2', 'mem_used': '1'})
+        self.assertIsNone(index.pop('2'))
+        # The repeated job keeps its place and has the second record's values
+        self.assertEqual(list(index.drain()), [{'job_id': '5', 'mem_used': '7', 'queue': 'q'}])
+        self.assertEqual(len(index), 0)
+        index.close()
+        index.close()
+        self.assertFalse(os.path.exists(path))
+
+    def test_on_disk_index_is_removed_on_error(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+
+        def broken():
+            yield {'job_id': '1'}
+            raise ValueError('bad bacct')
+        with self.assertRaises(ValueError):
+            SqliteIndex(broken(), directory=tmp.name)
+        self.assertEqual(os.listdir(tmp.name), [])
+
+    def test_iter_bhist_records_is_lazy(self):
+        with open(os.path.join(FIXTURES, 'bhist_l.txt')) as f:
+            records = iter_bhist_records(f, REF)
+            self.assertEqual(next(records)['job_id'], '1001')
+            self.assertFalse(f.closed)
 
 
 class JobOutputRowTest(unittest.TestCase):

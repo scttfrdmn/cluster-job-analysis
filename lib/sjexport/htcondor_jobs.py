@@ -5,7 +5,7 @@ import os
 import sys
 from datetime import datetime
 
-from sjexport.common import debug_record, field_coverage_summary
+from sjexport.common import FieldCoverage, debug_record
 
 VERBOSE = os.environ.get('VERBOSE', '0') == '1'
 DEBUG   = os.environ.get('DEBUG',   '0') == '1'
@@ -201,25 +201,19 @@ if __name__ == '__main__':
     scheduler = sys.argv[3] if len(sys.argv) > 3 else 'htcondor'
     scheduler_version = sys.argv[4] if len(sys.argv) > 4 else 'unknown'
 
-    # Read condor_history tab-separated output
-    records = []
-
-    with open(sys.argv[1]) as f:
+    # Read condor_history tab-separated output, writing each job as it is read
+    coverage = FieldCoverage(FIELDNAMES)
+    with open(sys.argv[1]) as f, open(sys.argv[2], 'w', newline='') as csvfile:
+        writer = csv.DictWriter(csvfile, fieldnames=FIELDNAMES)
+        writer.writeheader()
         for rec in parse_condor_history(f):
             record = job_output_row(rec, scheduler, scheduler_version)
             if DEBUG:
                 # Every column but the scheduler ones
                 debug_record(scheduler, record['job_id'], record, FIELDNAMES[2:])
-            records.append(record)
+            writer.writerow(record)
+            coverage.add(record)
 
-    print(f"Parsed {len(records)} job records", file=sys.stderr)
-
-    # Write CSV
-    field_coverage_summary(records, FIELDNAMES)
-
-    with open(sys.argv[2], 'w', newline='') as csvfile:
-        writer = csv.DictWriter(csvfile, fieldnames=FIELDNAMES)
-        writer.writeheader()
-        writer.writerows(records)
-
-    print(f"Wrote {len(records)} records to {sys.argv[2]}", file=sys.stderr)
+    print(f"Parsed {coverage.records} job records", file=sys.stderr)
+    coverage.report()
+    print(f"Wrote {coverage.records} records to {sys.argv[2]}", file=sys.stderr)

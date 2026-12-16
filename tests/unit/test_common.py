@@ -38,6 +38,40 @@ class DebugAndCoverageTest(unittest.TestCase):
     def test_coverage_of_nothing_prints_nothing(self):
         self.assertEqual(self.stderr_of(common.field_coverage_summary, [], ['user']), '')
 
+    def test_streaming_coverage_matches_the_list_version(self):
+        records = [{'user': 'u', 'queue': 'q'}, {'user': '', 'queue': 'q'}]
+        coverage = common.FieldCoverage(['user', 'queue'])
+        for record in records:
+            coverage.add(record)
+        self.assertEqual(coverage.records, 2)
+        self.assertEqual(coverage.counts, {'user': 1, 'queue': 2})
+        self.assertEqual(self.stderr_of(coverage.report),
+                         self.stderr_of(common.field_coverage_summary, records, ['user', 'queue']))
+
+
+class ExportStatsTest(DebugAndCoverageTest):
+    def test_counts_and_date_range(self):
+        stats = common.ExportStats()
+        for record in ({'user': 'a', 'group': 'g', 'queue': 'q', 'submit_time': '2024-02-01 00:00:00'},
+                       {'user': 'b', 'group': 'g', 'queue': '', 'submit_time': '2024-01-15T08:00:00',
+                        'pe_name': 'mpi'},
+                       {'user': 'a', 'group': '', 'queue': 'q', 'submit_time': ''}):
+            stats.add(record)
+        out = self.stderr_of(stats.report)
+        self.assertIn('Jobs exported: 3\n', out)
+        self.assertIn('Unique users: 2\n', out)
+        self.assertIn('Unique groups: 1\n', out)
+        self.assertIn('Unique queues: 1\n', out)
+        self.assertIn('PE jobs: 1 (33%)\nUnique PEs: 1\n', out)
+        self.assertIn('Date range: 2024-01-15 to 2024-02-01', out)
+
+    def test_no_pe_and_no_dates(self):
+        stats = common.ExportStats()
+        stats.add({'user': 'a'})
+        out = self.stderr_of(stats.report)
+        self.assertNotIn('PE jobs', out)
+        self.assertNotIn('Date range', out)
+
 
 class XmlTest(unittest.TestCase):
     def setUp(self):

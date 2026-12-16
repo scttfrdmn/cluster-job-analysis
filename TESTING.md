@@ -141,6 +141,51 @@ job CSV, and the main job exporter once more with `--incremental --format
 jsonl` (JSON Lines output and state file, both 600). The smoke test also runs without Docker (`tests/docker/smoke.sh all`). Rebuild the image
 after changing files (`docker compose build`).
 
+### Performance
+
+`tests/bench/bench.py` times every scheduler's main exporter, the JSON Lines
+conversion, the anonymizer and `su_report.sh`, and measures their peak memory:
+
+```bash
+python3 -I tests/bench/bench.py                       # 1K, 10K and 100K jobs
+python3 -I tests/bench/bench.py --jobs 1000000 --schedulers slurm,lsf
+python3 -I tests/bench/bench.py --jobs 100000 --check # fail on a missed target
+```
+
+`tests/bench/generate.py` makes the input: each scheduler's fixture records,
+repeated with new job IDs, 500 users and 100 accounts, in the scheduler's own
+format. The exporters read it through the mock commands in
+`tests/docker/mock-bin`, so the whole script runs, not only the parser.
+The generated files are large (about 1 GB of qacct output for 1M jobs); set
+`TMPDIR` to a disk with room.
+
+The targets, from #3: export 100K jobs in under 2 minutes, anonymize them in
+under 30 seconds, and keep every step under 500 MB. `--check` scales the time
+targets to the job count and also fails if a step writes a different number
+of rows than there are jobs. CI runs it at 100K jobs (`benchmarks` in the test
+matrix) and adds the table to the run's summary.
+
+Measured on a laptop (Apple silicon, macOS, Python 3.15):
+
+| Step | 100K jobs | 1M jobs | Peak memory |
+|---|---:|---:|---:|
+| SLURM export | 2.0 s | 18 s | 16 MB |
+| SLURM export, `--format jsonl` | 2.6 s | 24 s | 16 MB |
+| Anonymize (SLURM export) | 1.3 s | 12 s | 21 MB |
+| `su_report.sh` (SLURM export) | 1.1 s | 10 s | 17 MB |
+| LSF export (bhist and bacct) | 13 s | 185 s | 64 MB (99 MB at 1M) |
+| PBS export | 1.7 s | 16 s | 16 MB |
+| UGE export | 3.9 s | 41 s | 15 MB |
+| HTCondor export | 1.2 s | 12 s | 13 MB |
+
+Every step streams, so memory stays nearly flat as the job count grows. The LSF
+exporter reads bacct first and keeps its records in a temporary SQLite file
+(owner-only, removed when the export ends) while bhist's records stream past;
+with Python built without `sqlite3` it keeps them in memory, about 1.2 KB a
+job. LSF is the slowest: bhist's text takes more parsing than the other
+schedulers' formats, and at 1M jobs much of its time is spent writing the
+SQLite file, so it depends on the speed of the disk under `TMPDIR`.
+
 ## Running Python Linting
 
 Lint all Python code:
@@ -303,6 +348,8 @@ See `.github/workflows/security.yml` for the complete CI/CD configuration.
 - **Schedulers:** one job per scheduler that runs its service from the Docker
   environment (`docker compose run --rm <scheduler>`)
 - **Rocky Linux 8:** every test suite in the Docker image
+- **Benchmarks:** `tests/bench/bench.py --jobs 100000 --check`; see
+  [Performance](#performance)
 
 The README's Test Matrix badge shows this workflow's result on `main`.
 

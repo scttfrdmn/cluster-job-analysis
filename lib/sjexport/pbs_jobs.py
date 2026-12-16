@@ -8,7 +8,7 @@ import re
 import sys
 from datetime import datetime
 
-from sjexport.common import debug_record, field_coverage_summary
+from sjexport.common import ExportStats, FieldCoverage, debug_record
 
 VERBOSE = os.environ.get('VERBOSE', '0') == '1'
 DEBUG   = os.environ.get('DEBUG',   '0') == '1'
@@ -263,75 +263,48 @@ if __name__ == '__main__':
 
     print(f"Processing {len(acct_files)} accounting files...", file=sys.stderr)
 
-    records = []
     files_processed = 0
-    records_found = 0
+    coverage = FieldCoverage(FIELDNAMES)
+    stats = ExportStats()
 
-    for acct_file in acct_files:
-        files_processed += 1
-        basename = os.path.basename(acct_file)
-        if files_processed % 10 == 0:
-            print(f"  Processing file {files_processed}/{len(acct_files)}: {basename}", file=sys.stderr)
-
-        # Open file (handle gzip and bz2)
-        if acct_file.endswith('.gz'):
-            opener = gzip.open
-        elif acct_file.endswith('.bz2'):
-            opener = bz2.open
-        else:
-            opener = open
-
-        try:
-            with opener(acct_file, 'rt') as f:
-                for line in f:
-                    end_record = parse_end_record(line)
-                    if end_record is None:
-                        continue
-
-                    records_found += 1
-                    record = end_record_to_row(*end_record, scheduler, scheduler_version)
-
-                    if DEBUG:
-                        # Every column but the scheduler ones
-                        debug_record(scheduler, record['job_id'], record, FIELDNAMES[2:])
-
-                    records.append(record)
-
-        except Exception as e:
-            print(f"Warning: Error processing {basename}: {e}", file=sys.stderr)
-            continue
-
-    print(f"\nParsed {records_found} job records from {files_processed} files", file=sys.stderr)
-
-    # Write CSV
-    field_coverage_summary(records, FIELDNAMES)
-
+    # Each job is written as it is read, so memory stays flat however many
+    # jobs the files hold.
     with open(output_file, 'w', newline='') as csvfile:
         writer = csv.DictWriter(csvfile, fieldnames=FIELDNAMES)
         writer.writeheader()
-        writer.writerows(records)
+        for acct_file in acct_files:
+            files_processed += 1
+            basename = os.path.basename(acct_file)
+            if files_processed % 10 == 0:
+                print(f"  Processing file {files_processed}/{len(acct_files)}: {basename}",
+                      file=sys.stderr)
 
-    print(f"Wrote {len(records)} records to {output_file}", file=sys.stderr)
+            # Open file (handle gzip and bz2)
+            if acct_file.endswith('.gz'):
+                opener = gzip.open
+            elif acct_file.endswith('.bz2'):
+                opener = bz2.open
+            else:
+                opener = open
 
-    # Print statistics
-    print("\n" + "="*80, file=sys.stderr)
-    print("EXPORT STATISTICS", file=sys.stderr)
-    print("="*80, file=sys.stderr)
+            try:
+                with opener(acct_file, 'rt') as f:
+                    for line in f:
+                        end_record = parse_end_record(line)
+                        if end_record is None:
+                            continue
+                        record = end_record_to_row(*end_record, scheduler, scheduler_version)
+                        if DEBUG:
+                            # Every column but the scheduler ones
+                            debug_record(scheduler, record['job_id'], record, FIELDNAMES[2:])
+                        writer.writerow(record)
+                        coverage.add(record)
+                        stats.add(record)
+            except Exception as e:
+                print(f"Warning: Error processing {basename}: {e}", file=sys.stderr)
+                continue
 
-    unique_users = len({r['user'] for r in records if r['user']})
-    unique_groups = len({r['group'] for r in records if r['group']})
-    unique_queues = len({r['queue'] for r in records if r['queue']})
-
-    print(f"\nJobs exported: {len(records):,}", file=sys.stderr)
-    print(f"Unique users: {unique_users:,}", file=sys.stderr)
-    print(f"Unique groups: {unique_groups:,}", file=sys.stderr)
-    print(f"Unique queues: {unique_queues:,}", file=sys.stderr)
-
-    # Date range
-    dates_with_jobs = [r['submit_time'] for r in records if r['submit_time']]
-    if dates_with_jobs:
-        min_date = min(dates_with_jobs)
-        max_date = max(dates_with_jobs)
-        print(f"Date range: {min_date[:10]} to {max_date[:10]}", file=sys.stderr)
-
-    print(file=sys.stderr)
+    print(f"\nParsed {coverage.records} job records from {files_processed} files", file=sys.stderr)
+    coverage.report()
+    print(f"Wrote {coverage.records} records to {output_file}", file=sys.stderr)
+    stats.report()
