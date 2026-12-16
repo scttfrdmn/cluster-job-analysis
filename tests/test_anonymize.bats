@@ -276,11 +276,11 @@ assert d['maps']['user']['alice'] == 'user_0001'
 
 @test "anonymize: refuses an old text-format mapping file and leaves it alone" {
     cp "$ANON_FIXTURES/legacy_map_v1.txt" old_map.txt
-    before=$(shasum old_map.txt)
+    before=$(cksum < old_map.txt)
     run anon "$ANON_FIXTURES/order_a.txt" a.csv old_map.txt
     [ "$status" -ne 0 ]
     [[ "$output" == *"not in the JSON mapping format"* ]]
-    [ "$(shasum old_map.txt)" = "$before" ]
+    [ "$(cksum < old_map.txt)" = "$before" ]
 }
 
 @test "anonymize: empty existing mapping file is treated as new" {

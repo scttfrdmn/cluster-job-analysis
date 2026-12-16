@@ -1,0 +1,19 @@
+#!/bin/bash
+# Mock qconf for the Docker test environment (tests/docker): the version
+# banner, and three parallel environments matching tests/fixtures/uge.
+case "${1:-}" in
+    -spl) printf 'smp\nmpi\nfixed16\n' ;;
+    -sp)
+        case "${2:-}" in
+            smp) rule='$pe_slots' ;;
+            mpi) rule='$fill_up' ;;
+            fixed16) rule='16' ;;
+            *) echo "error: parallel environment \"${2:-}\" does not exist" >&2; exit 1 ;;
+        esac
+        printf 'pe_name            %s\nslots              9999\nuser_lists         NONE\n' "$2"
+        printf 'xuser_lists        NONE\nstart_proc_args    NONE\nstop_proc_args     NONE\n'
+        printf 'allocation_rule    %s\ncontrol_slaves     TRUE\njob_is_first_task  FALSE\n' "${rule}"
+        printf 'urgency_slots      min\naccounting_summary FALSE\n'
+        ;;
+    *) echo "UGE 8.6.17"; echo "usage: qconf [options]" ;;
+esac

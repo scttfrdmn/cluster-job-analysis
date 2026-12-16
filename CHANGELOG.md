@@ -13,6 +13,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--html` for a report. With kcov installed, `KCOV=1` also measures the shell
   scripts. CI runs both and uploads the reports as artifacts; see TESTING.md
   (#4).
+- **Docker test environment** (`tests/docker/`, `docker-compose.yml`): Rocky
+  Linux 8 (bash 4.4, Python 3.6) with mock commands for every scheduler that
+  print the test fixtures. `docker compose run --rm tests` runs every suite;
+  `docker compose run --rm <scheduler>` runs that scheduler's exporters end to
+  end (`tests/docker/smoke.sh`), then anonymizes the output. It replaces
+  `tests/Dockerfile.rhel8` (#5).
+- **CI test matrix** (`.github/workflows/tests.yml`): the unit tests on Python
+  3.6 to 3.13, one end-to-end job per scheduler in the Docker environment, and
+  every suite on Rocky Linux 8. The README badge shows its result instead of a
+  fixed "passing" (#6).
 - **Python unit tests** in `tests/unit/`, using the standard library's
   `unittest` (pytest also runs them), with `./run_unit_tests.sh`. They cover
   every job parser (SLURM, LSF, PBS, UGE, HTCondor), the anonymizer (column
@@ -43,6 +53,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `analyze_*.py` and `analyze_cluster_config.sh` scripts that don't exist.
 
 ### Fixed
+- **UGE**: `export_uge_comprehensive.sh` stopped, with no message, on a
+  parallel environment whose `qconf -sp` has no `allocation_rule` line: under
+  `pipefail` the `grep` failed. Its variant detection no longer pipes into
+  `grep -q`, which can fail at random under `pipefail` (SC2337).
+- **Tests**: a bats test used `shasum`, which RHEL 8 doesn't install by
+  default.
 - **SLURM and PBS: the cluster config exporters wrote broken or made-up
   values** (#62).
   - `export_slurm_cluster_config.sh` split sinfo's fields on commas, but GRES

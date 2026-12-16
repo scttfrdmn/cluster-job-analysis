@@ -1,0 +1,5 @@
+#!/bin/bash
+# Mock condor_version for the Docker test environment (tests/docker): it
+# prints a fixed answer, whatever it is asked.
+echo "\$CondorVersion: 23.0.3 2024-01-15 BuildID: 000000 \$"
+echo "\$CondorPlatform: x86_64_AlmaLinux9 \$"

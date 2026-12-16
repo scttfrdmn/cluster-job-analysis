@@ -1,0 +1,57 @@
+name: Test Matrix
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  python-versions:
+    # The unit tests on every supported Python, from 3.6 (RHEL 8) up
+    name: unit tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    container: python:${{ matrix.python }}-slim
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.6', '3.8', '3.10', '3.12', '3.13']
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Run Python unit tests
+      run: ./run_unit_tests.sh -v
+
+  schedulers:
+    # Each scheduler's exporters end to end, against the mock commands in
+    # tests/docker/mock-bin, in the Docker test environment (bash 4.4, Python 3.6)
+    name: ${{ matrix.scheduler }} exporters
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        scheduler: [slurm, lsf, pbs, uge, htcondor]
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Build the test image
+      run: docker compose build ${{ matrix.scheduler }}
+
+    - name: Export, check and anonymize
+      run: docker compose run --rm ${{ matrix.scheduler }}
+
+  docker-suite:
+    # Every test suite on bash 4.4 and Python 3.6 (Rocky Linux 8)
+    name: all tests (Rocky Linux 8)
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Build the test image
+      run: docker compose build tests
+
+    - name: Run the unit, bats, harness, security and smoke tests
+      run: docker compose run --rm tests

@@ -1,0 +1,4 @@
+#!/bin/bash
+# Mock qstat for the Docker test environment (tests/docker): it
+# prints a fixed answer, whatever it is asked.
+echo "pbs_version = 2022.1.1"

@@ -1,0 +1,5 @@
+#!/bin/bash
+# Mock scontrol for the Docker test environment (tests/docker): it
+# prints a fixed answer, whatever it is asked.
+echo "PrivateData             = (null)"
+echo "SLURM_VERSION           = 23.02.6"

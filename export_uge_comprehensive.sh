@@ -49,11 +49,11 @@ fi
 GE_VARIANT="unknown"
 if command -v qconf &> /dev/null; then
     VERSION_OUTPUT=$(qconf -help 2>&1 || qconf -sobjl 2>&1 || echo "")
-    if echo "${VERSION_OUTPUT}" | grep -qi "univa"; then
+    if grep -qi "univa" <<< "${VERSION_OUTPUT}"; then
         GE_VARIANT="Univa Grid Engine (UGE)"
-    elif echo "${VERSION_OUTPUT}" | grep -qi "open grid"; then
+    elif grep -qi "open grid" <<< "${VERSION_OUTPUT}"; then
         GE_VARIANT="Open Grid Engine (OGE)"
-    elif echo "${VERSION_OUTPUT}" | grep -qi "sun grid"; then
+    elif grep -qi "sun grid" <<< "${VERSION_OUTPUT}"; then
         GE_VARIANT="Sun Grid Engine (SGE)"
     else
         GE_VARIANT="Grid Engine"
@@ -90,7 +90,8 @@ if command -v qconf &> /dev/null; then
             PE_DETAILS=$(qconf -sp "${pe}" 2>/dev/null || echo "")
             if [[ -n "${PE_DETAILS}" ]]; then
                 # Extract allocation_rule
-                ALLOC_RULE=$(echo "${PE_DETAILS}" | grep "^allocation_rule" | awk '{print $2}')
+                # (awk, not grep | awk: under pipefail a PE without the line would stop the export)
+                ALLOC_RULE=$(awk '$1 == "allocation_rule" {print $2}' <<< "${PE_DETAILS}")
 
                 # Determine slots per host from allocation rule
                 if [[ "${ALLOC_RULE}" =~ ^[0-9]+$ ]]; then

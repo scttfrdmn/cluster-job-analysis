@@ -1,0 +1,5 @@
+#!/bin/bash
+# Mock lsid for the Docker test environment (tests/docker): it
+# prints a fixed answer, whatever it is asked.
+echo "IBM Spectrum LSF Standard 10.1.0.13, Jan 15 2024"
+echo "My cluster name is test_cluster"
