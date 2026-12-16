@@ -158,7 +158,7 @@ PYEOF
 import re
 import sys
 text = open(sys.argv[1]).read()
-block = re.search(r"fieldnames\s*=\s*\[(.*?)\]", text, re.S)
+block = re.search(r"fieldnames\s*=\s*\[(.*?)\]", text, re.S | re.I)
 columns = re.findall(r"'([^']+)'", block.group(1))
 print(','.join(columns))
 print(','.join('' for _ in columns))
