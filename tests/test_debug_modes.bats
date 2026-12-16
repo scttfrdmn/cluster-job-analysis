@@ -202,6 +202,6 @@ mock_condor_history() {
 @test "VERBOSE+DEBUG: LSF output CSV is still correct" {
     VERBOSE=1 DEBUG=1 run_block_capture_stderr export_lsf_comprehensive.sh 1 \
         "$FIXTURES/lsf/bhist_l.txt" /dev/null "$TEST_DIR/out.csv" false lsf test
-    assert_csv_rows "$TEST_DIR/out.csv" 3
+    assert_csv_rows "$TEST_DIR/out.csv" 5
     assert_csv_field "$TEST_DIR/out.csv" 1 user alice
 }

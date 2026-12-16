@@ -426,212 +426,115 @@ print(''.join(r['runaway'] for r in csv.DictReader(open('$TMPDIR/slurm_out.csv')
 # ---------------------------------------------------------------------------
 # LSF: export_lsf_comprehensive.sh parser
 # ---------------------------------------------------------------------------
+# The fixtures are bhist -l output as bhist prints it: wrapped at 80 columns,
+# with event lines and the time summary table (#56).
 
-@test "LSF parser: produces output CSV from bhist fixture" {
+run_lsf() {
     run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_out.csv" \
-        false \
-        lsf test-10.1
-    [ -f "$TMPDIR/lsf_out.csv" ]
+        "$FIXTURES/lsf/$1" "${3:-/dev/null}" "$TMPDIR/lsf_out.csv" "${2:-false}" lsf test-10.1 2024/01/15
 }
 
-@test "LSF parser: parses 3 job records" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_out.csv" \
-        false \
-        lsf test-10.1
-    assert_csv_rows "$TMPDIR/lsf_out.csv" 3
+@test "LSF parser: one row per job, array elements included" {
+    run_lsf bhist_l.txt
+    assert_csv_rows "$TMPDIR/lsf_out.csv" 5
+    assert_csv_field "$TMPDIR/lsf_out.csv" 4 job_id "1004[2]"
 }
 
-@test "LSF parser: maps user field" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_out.csv" \
-        false \
-        lsf test-10.1
+@test "LSF parser: header fields" {
+    run_lsf bhist_l.txt
     assert_csv_field "$TMPDIR/lsf_out.csv" 1 user alice
-}
-
-@test "LSF parser: maps group field" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_out.csv" \
-        false \
-        lsf test-10.1
-    assert_csv_field "$TMPDIR/lsf_out.csv" 1 group physics
-}
-
-@test "LSF parser: maps queue field" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_out.csv" \
-        false \
-        lsf test-10.1
-    assert_csv_field "$TMPDIR/lsf_out.csv" 1 queue gpu
-}
-
-@test "LSF parser: maps account from Project Name" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_out.csv" \
-        false \
-        lsf test-10.1
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 job_name train_model
     assert_csv_field "$TMPDIR/lsf_out.csv" 1 account proj_a
-}
-
-@test "LSF parser: parses cpus_req from Processors Requested" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_out.csv" \
-        false \
-        lsf test-10.1
-    assert_csv_field "$TMPDIR/lsf_out.csv" 1 cpus_req 16
-}
-
-@test "LSF parser: parses mem_req from Requested Resources" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_out.csv" \
-        false \
-        lsf test-10.1
-    assert_csv_field "$TMPDIR/lsf_out.csv" 1 mem_req 65536
-}
-
-@test "LSF parser: parses MAX MEM to mem_used in MB" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_out.csv" \
-        false \
-        lsf test-10.1
-    assert_csv_field "$TMPDIR/lsf_out.csv" 1 mem_used 44171
-}
-
-@test "LSF parser: EXIT job has correct status" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_out.csv" \
-        false \
-        lsf test-10.1
-    assert_csv_field "$TMPDIR/lsf_out.csv" 2 status EXIT
-}
-
-@test "LSF parser: parses submit_time to ISO format" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_out.csv" \
-        false \
-        lsf test-10.1
-    assert_csv_field "$TMPDIR/lsf_out.csv" 1 submit_time "2024-01-15 08:00:00"
-}
-
-@test "LSF parser: parses nodelist from Execution Hosts" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_out.csv" \
-        false \
-        lsf test-10.1
-    assert_csv_field "$TMPDIR/lsf_out.csv" 1 nodelist gpu-node01
-}
-
-@test "LSF parser: scheduler column populated" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_out.csv" \
-        false \
-        lsf test-10.1
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 group physics
     assert_csv_field "$TMPDIR/lsf_out.csv" 1 scheduler lsf
-}
-
-@test "LSF parser: scheduler_version column populated" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_out.csv" \
-        false \
-        lsf test-10.1
     assert_csv_field "$TMPDIR/lsf_out.csv" 1 scheduler_version test-10.1
 }
 
+@test "LSF parser: submission event gives queue, tasks and memory request" {
+    run_lsf bhist_l.txt
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 submit_time "2024-01-15 08:00:00"
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 queue gpu
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 cpus_req 16
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 mem_req 65536
+    assert_csv_field "$TMPDIR/lsf_out.csv" 2 mem_req 4GB
+}
+
+@test "LSF parser: dispatch event gives start time and hosts in order" {
+    run_lsf bhist_l.txt
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 start_time "2024-01-15 08:05:12"
+    assert_csv_field "$TMPDIR/lsf_out.csv" 2 nodelist "node102,node101"
+    assert_csv_field "$TMPDIR/lsf_out.csv" 2 nodes 2
+}
+
+@test "LSF parser: end event gives status, exit code and CPU time" {
+    run_lsf bhist_l.txt
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 status DONE
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 exit_status 0
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 end_time "2024-01-15 10:20:30"
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 cpu_time_used 8134.2
+    assert_csv_field "$TMPDIR/lsf_out.csv" 2 status EXIT
+    assert_csv_field "$TMPDIR/lsf_out.csv" 2 exit_status 1
+}
+
+@test "LSF parser: MAX MEM and the RUN time" {
+    run_lsf bhist_l.txt
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 mem_used 44171
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 walltime_used 8118
+    assert_csv_field "$TMPDIR/lsf_out.csv" 3 mem_used 131072
+}
+
+@test "LSF parser: a job named SUMMARY_report is exported" {
+    run_lsf bhist_l.txt
+    assert_csv_field "$TMPDIR/lsf_out.csv" 3 job_name SUMMARY_report
+    assert_csv_field "$TMPDIR/lsf_out.csv" 3 queue bigmem
+}
+
+@test "LSF parser: bacct fills blanks and adds jobs only it has" {
+    run_lsf bhist_l.txt true "$FIXTURES/lsf/bacct_l.txt"
+    assert_csv_rows "$TMPDIR/lsf_out.csv" 6
+    assert_csv_field "$TMPDIR/lsf_out.csv" 6 job_id 1006
+    assert_csv_field "$TMPDIR/lsf_out.csv" 6 mem_used 2048
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 cpu_time_used 8134.2
+}
+
 # ---------------------------------------------------------------------------
-# LSF 9.x compatibility: Submit Time, Memory Utilized, Finish Time, Done,
-# space-padded single-digit day dates
+# LSF 9.x defaults: no year in times, "N Processors Requested",
+# "Dispatched to N Hosts/Processors"
 # ---------------------------------------------------------------------------
 
-@test "LSF 9.x parser: handles Submit Time field name" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l_9x.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_9x_out.csv" \
-        false \
-        lsf test-9.1
-    assert_csv_field "$TMPDIR/lsf_9x_out.csv" 1 submit_time "2024-01-15 10:00:00"
+@test "LSF 9.x parser: year comes from the weekday and the range end" {
+    run_lsf bhist_l_9x.txt
+    assert_csv_rows "$TMPDIR/lsf_out.csv" 3
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 submit_time "2024-01-15 10:00:00"
+    assert_csv_field "$TMPDIR/lsf_out.csv" 2 submit_time "2024-01-01 09:00:00"
+    assert_csv_field "$TMPDIR/lsf_out.csv" 3 submit_time "2023-12-31 23:50:00"
+    assert_csv_field "$TMPDIR/lsf_out.csv" 3 end_time "2024-01-01 00:30:00"
 }
 
-@test "LSF 9.x parser: handles Memory Utilized field name" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l_9x.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_9x_out.csv" \
-        false \
-        lsf test-9.1
-    # frank's job: Memory Utilized: 28672 MB
-    assert_csv_field "$TMPDIR/lsf_9x_out.csv" 1 mem_used 28672
+@test "LSF 9.x parser: processors requested and repeated hosts" {
+    run_lsf bhist_l_9x.txt
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 cpus_req 8
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 nodelist node101
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 nodes 1
+    assert_csv_field "$TMPDIR/lsf_out.csv" 1 mem_used 28672
 }
 
-@test "LSF 9.x parser: handles Finish Time field name" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l_9x.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_9x_out.csv" \
-        false \
-        lsf test-9.1
-    assert_csv_field "$TMPDIR/lsf_9x_out.csv" 2 end_time "2024-01-01 09:03:45"
-}
+# ---------------------------------------------------------------------------
+# LSF: export_lsf_data.sh parser
+# ---------------------------------------------------------------------------
 
-@test "LSF 9.x parser: handles Done field name" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l_9x.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_9x_out.csv" \
-        false \
-        lsf test-9.1
-    assert_csv_field "$TMPDIR/lsf_9x_out.csv" 1 end_time "2024-01-15 12:02:15"
-}
-
-@test "LSF 9.x parser: handles space-padded single-digit day in date" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l_9x.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_9x_out.csv" \
-        false \
-        lsf test-9.1
-    # grace's job: "Mon Jan  1 09:00:00 2024" — double-space before day
-    assert_csv_field "$TMPDIR/lsf_9x_out.csv" 2 submit_time "2024-01-01 09:00:00"
-}
-
-@test "LSF 9.x parser: parses 2 job records" {
-    run_python_block export_lsf_comprehensive.sh 1 \
-        "$FIXTURES/lsf/bhist_l_9x.txt" \
-        /dev/null \
-        "$TMPDIR/lsf_9x_out.csv" \
-        false \
-        lsf test-9.1
-    assert_csv_rows "$TMPDIR/lsf_9x_out.csv" 2
+@test "LSF basic parser: reads bhist -l like the comprehensive one" {
+    run_python_block export_lsf_data.sh 1 \
+        "$FIXTURES/lsf/bhist_l.txt" "$TMPDIR/lsf_basic.csv" 2024/01/15
+    assert_csv_rows "$TMPDIR/lsf_basic.csv" 5
+    assert_csv_field "$TMPDIR/lsf_basic.csv" 1 user alice
+    assert_csv_field "$TMPDIR/lsf_basic.csv" 1 job_name train_model
+    assert_csv_field "$TMPDIR/lsf_basic.csv" 1 cpus 16
+    assert_csv_field "$TMPDIR/lsf_basic.csv" 1 mem_req 65536
+    assert_csv_field "$TMPDIR/lsf_basic.csv" 2 exit_status 1
+    assert_csv_field "$TMPDIR/lsf_basic.csv" 2 status EXIT
+    assert_csv_field "$TMPDIR/lsf_basic.csv" 4 cpus ""
+    assert_csv_field "$TMPDIR/lsf_basic.csv" 5 nodes ""
 }
 
 # ---------------------------------------------------------------------------

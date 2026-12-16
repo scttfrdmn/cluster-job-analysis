@@ -1,0 +1,48 @@
+Accounting information about jobs that are: 
+  - submitted by all users.
+  - accounted on all projects.
+  - completed normally or exited
+  - executed on all hosts.
+  - submitted to all queues.
+  - accounted on all service classes.
+------------------------------------------------------------------------------
+
+Job <1001>, Job Name <train_model>, User <alice>, Project <proj_a>, Status <DONE
+                     >, Queue <gpu>, Command <python train.py --epochs 10>
+Mon Jan 15 08:00:00 2024: Submitted from host <login01>, CWD <$HOME/work>;
+Mon Jan 15 08:05:12 2024: Dispatched 16 Task(s) on Host(s) <16*gpu-node01>, Allo
+                     cated 16 Slot(s) on Host(s) <16*gpu-node01>, Effective RES_
+                     REQ <select[type == local] order[r15s:pg] rusage[mem=65536.
+                     00] span[hosts=1] >;
+Mon Jan 15 10:20:30 2024: Completed <done>.
+
+Accounting information about this job:
+     Share group charged </alice>
+     CPU_T     WAIT     TURNAROUND   STATUS     HOG_FACTOR    MEM    SWAP
+   8134.22      312         8430     done         0.9649    43G     2G
+------------------------------------------------------------------------------
+
+Job <1006>, User <ivan>, Project <proj_d>, Status <EXIT>, Queue <normal>, Comman
+                     d <./a.out>
+Mon Jan 15 06:00:00 2024: Submitted from host <login01>, CWD <$HOME>;
+Mon Jan 15 06:00:10 2024: Dispatched 2 Task(s) on Host(s) <node104> <node105>, A
+                     llocated 2 Slot(s) on Host(s) <node104> <node105>, Effectiv
+                     e RES_REQ <select[type == local] order[r15s:pg] >;
+Mon Jan 15 06:30:10 2024: Completed <exit>.
+
+Accounting information about this job:
+     CPU_T     WAIT     TURNAROUND   STATUS     HOG_FACTOR    MEM    SWAP
+   3500.00       10         1810     exit         1.9337     2G     0M
+------------------------------------------------------------------------------
+
+SUMMARY:      ( time unit: second ) 
+ Total number of done jobs:       1      Total number of exited jobs:     1
+ Total CPU time consumed:   11634.2      Average CPU time consumed:    5817.1
+ Maximum CPU time of a job:  8134.2      Minimum CPU time of a job:    3500.0
+ Total wait time in queues:     322.0
+ Average wait time in queue:    161.0
+ Maximum wait time in queue:    312.0      Minimum wait time in queue:     10.0
+ Average turnaround time:        5120 (seconds/job)
+ Maximum turnaround time:        8430      Minimum turnaround time:        1810
+ Average hog factor of a job:  1.45 ( cpu time / turnaround time )
+ Maximum hog factor of a job:  1.93      Minimum hog factor of a job:  0.96

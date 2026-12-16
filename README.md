@@ -285,7 +285,16 @@ the current `lsb.events`. `bacct -C` reads `lsb.acct` and its archived files.
 If `-u all` is refused, the export continues with your own jobs, says so, and
 logs a warning.
 
-**Output:** `lsf_jobs_comprehensive_YYYYMMDD.csv` (20 columns), `lsf_cluster_config.csv`
+The columns come from `bhist -l`'s job header (user, project, user group), its
+events (submission, dispatch, the end and its exit code, CPU time), `MAX MEM`,
+and the `RUN` time in its time summary. `bacct -l` fills in what bhist left
+blank and adds jobs whose events have rotated out of `lsb.events`. The
+exporters set `LSB_DISPLAY_YEAR=Y` so times carry a year; if your LSF ignores
+it, the year is worked out from the weekday and the end of the date range.
+`mem_req` is the `rusage[mem=...]` value as written, in your site's
+`LSF_UNIT_FOR_LIMITS` when it has no unit.
+
+**Output:** `lsf_jobs_with_users_YYYYMMDD.csv` (22 columns), `lsf_cluster_config.csv`
 
 **Scheduling and Priority Tracking:**
 - Now includes `qos` (Quality of Service from Project Name or Service Class)
@@ -704,7 +713,7 @@ Field coverage (47 records):
 ```
 
 Columns marked `← empty` mean the field was never populated — likely a
-scheduler version mismatch (e.g. LSF 9.x `Memory Utilized` vs 10.x `MAX MEM`).
+scheduler version mismatch (e.g. an LSF whose `bhist -l` prints no `MAX MEM` line).
 Columns marked `← partial` were populated for some records but not others.
 
 #### VERBOSE=1 — Raw Scheduler Output
@@ -942,7 +951,7 @@ Scripts create timestamped files in current directory:
 ```
 slurm_jobs_with_users_YYYYMMDD.csv       # SLURM job data
 slurm_cluster_config.csv                 # SLURM cluster config
-lsf_jobs_comprehensive_YYYYMMDD.csv      # LSF job data
+lsf_jobs_with_users_YYYYMMDD.csv        # LSF job data
 lsf_cluster_config.csv                   # LSF cluster config
 pbs_jobs_with_users_YYYYMMDD.csv         # PBS job data
 pbs_cluster_config.csv                   # PBS cluster config

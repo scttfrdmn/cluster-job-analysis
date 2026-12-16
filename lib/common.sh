@@ -191,11 +191,12 @@ sje_qacct_time() {
 # LSF job history over a range: sje_lsf_bhist <start> <end> <out> <err> [bhist args...]
 # -n 0 reads every event log file; by default bhist reads only the current
 # lsb.events, so a long range would silently miss rotated history.
-# "No matching job found" is an empty range, not a failure.
+# "No matching job found" is an empty range, not a failure. LSB_DISPLAY_YEAR=Y
+# (any lsf.conf setting can be an environment variable) puts the year in times.
 sje_lsf_bhist() {
     local start="$1" end="$2" out="$3" err="$4"
     shift 4
-    if bhist -C "${start},${end}" -l -n 0 "$@" > "${out}" 2> "${err}"; then
+    if LSB_DISPLAY_YEAR=Y bhist -C "${start},${end}" -l -n 0 "$@" > "${out}" 2> "${err}"; then
         return 0
     fi
     if grep -qi 'no matching job' "${err}"; then

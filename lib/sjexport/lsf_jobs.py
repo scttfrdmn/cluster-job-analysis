@@ -1,10 +1,33 @@
-"""LSF job history: parse bhist -l (and bacct) output into the standard job CSV."""
+"""LSF job history: parse bhist -l (and bacct -l) output into the standard job CSV.
+
+bhist -l prints a header line per job, then one line per event, each starting
+with its time, then MEMORY USAGE and time summary sections:
+
+    Job <1001>, Job Name <train>, User <alice>, Project <proj_a>, Command <run>
+    Mon Jan 15 08:00:00: Submitted from host <login01>, to Queue <gpu>, CWD <$HO
+                         ME>, 16 Task(s), Requested Resources <rusage[mem=65536]>;
+    Mon Jan 15 08:05:12: Dispatched 16 Task(s) on Host(s) <16*gpu-node01>, ...;
+    Mon Jan 15 10:20:30: Done successfully. The CPU time used is 8134.2 seconds;
+
+    MEMORY USAGE:
+    MAX MEM: 43 Gbytes;  AVG MEM: 30 Gbytes
+
+    Summary of time in seconds spent in various states by  Mon Jan 15 10:20:31
+      PEND     PSUSP    RUN      USUSP    SSUSP    UNKWN    TOTAL
+      312      0        8118     0        0        0        8430
+    ------------------------------------------------------------------------------
+
+Lines are wrapped at 80 columns, often mid-word, and continue on lines
+indented 21 spaces. Times carry a year only with LSB_DISPLAY_YEAR=Y. bacct -l
+prints the same header and event lines, then an accounting table
+(CPU_T WAIT TURNAROUND STATUS HOG_FACTOR MEM SWAP).
+"""
 
 import csv
 import os
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sjexport.common import debug_record, field_coverage_summary
 
@@ -20,272 +43,301 @@ FIELDNAMES = [
     'qos', 'priority'
 ]
 
-# Date field names vary by version:
-#   LSF 9.x: "Submit Time", "Finish Time" or "Done"
-#   LSF 10.x: "Submitted Time", "Completed"
-SUBMIT_TIME_KEYS = ('Submitted Time', 'Submit Time')
-START_TIME_KEYS = ('Started', 'Dispatched')
-END_TIME_KEYS = ('Completed', 'Finish Time', 'Done')
-TIME_KEYS = SUBMIT_TIME_KEYS + START_TIME_KEYS + END_TIME_KEYS
+CONTINUATION = ' ' * 21
+MONTHS = {name: number for number, name in enumerate(
+    ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'), 1)}
+WEEKDAYS = {name: number for number, name in enumerate(
+    ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'))}
 
-# Date formats:
-#   "Mon Jan 15 08:00:00 2024"  (weekday + zero-padded day)
-#   "Mon Jan  1 08:00:00 2024"  (weekday + space-padded day)
-#   "Jan 15 08:00:00 2024"      (no weekday)
-#   "Jan  1 08:00:00 2024"      (no weekday, space-padded)
-LSF_DATE_FORMATS = ['%a %b %d %H:%M:%S %Y', '%b %d %H:%M:%S %Y',
-                    '%a %b %d %H:%M %Y',    '%b %d %H:%M %Y',
-                    '%Y/%m/%d %H:%M:%S',    '%Y-%m-%d %H:%M:%S']
+# "Mon Jan 15 08:00:00 2024", "Mon Jan  1 08:00:00", "Jan 15 08:00 2024"
+LSF_TIME = (r'(?:[A-Z][a-z]{2} +)?[A-Z][a-z]{2} +\d{1,2} +\d{1,2}:\d\d(?::\d\d)?(?: +\d{4})?')
+LSF_TIME_RE = re.compile(
+    r'^(?:(?P<wday>[A-Z][a-z]{2}) +)?(?P<mon>[A-Z][a-z]{2}) +(?P<day>\d{1,2}) +'
+    r'(?P<hour>\d{1,2}):(?P<minute>\d\d)(?::(?P<second>\d\d))?(?: +(?P<year>\d{4}))?$')
+NUMERIC_DATE_FORMATS = ('%Y/%m/%d %H:%M:%S', '%Y-%m-%d %H:%M:%S')
 LSF_NO_DATE = ('-', 'Not available', 'Unknown')
+EVENT_RE = re.compile(r'^(' + LSF_TIME + r'): (.*)$')
+
+JOB_ID_RE = re.compile(r'^Job <(\d+(?:\[\d+\])?)>')
+# Header "Key <value>" pairs, by output column
+HEADER_FIELDS = (('job_name', 'Job Name'), ('user', 'User'), ('account', 'Project'),
+                 ('group', 'User Group'), ('qos', 'Service Class'), ('queue', 'Queue'),
+                 ('status', 'Status'), ('priority', 'Job Priority'))
+TASKS_RE = re.compile(r'\b(\d+) (?:Task\(s\)|Processors Requested)')
+QUEUE_RE = re.compile(r'\bQueue <([^>]*)>')
+HOST_RE = re.compile(r'<(?:\d+\*)?([^<>*\s]+)>')
+RUSAGE_MEM_RE = re.compile(r'rusage\[[^\]]*?\bmem=(\d+(?:\.\d+)?)\s*([KMGTP]?B?)\b', re.I)
+CPU_TIME_RE = re.compile(r'The CPU time used is (\d+(?:\.\d+)?) seconds')
+EXIT_CODE_RE = re.compile(r'exit code (\d+)')
+SAMPLED_MEM_RE = re.compile(r'\bMEM: (\d+(?:\.\d+)?\s*[KMGT]?bytes)')
+TABLE_HEADER_RE = re.compile(r'^[A-Z][A-Z_]*$')
 
 
-def parse_lsf_date(value):
-    """Convert an LSF date to 'YYYY-MM-DD HH:MM:SS', or '' if it isn't one."""
-    date_str = value.strip()
+def guess_year(month, day, weekday, ref):
+    """The latest year whose month/day is at most a week after ref and falls on weekday.
+
+    weekday is 0 (Monday) to 6, or None when the time has no weekday. A
+    weekday narrows a month and day to one year in 5 to 11, so this is right
+    for jobs that ended in the export range.
+    """
+    latest = (ref + timedelta(days=7)).date()
+    for year in range(latest.year, latest.year - 29, -1):
+        try:
+            candidate = datetime(year, month, day).date()
+        except ValueError:  # 29 February in a common year
+            continue
+        if candidate <= latest and (weekday is None or candidate.weekday() == weekday):
+            return year
+    return None
+
+
+def parse_lsf_date(value, ref=None):
+    """Convert an LSF time to 'YYYY-MM-DD HH:MM:SS', or '' if it isn't one.
+
+    Times without a year (bhist's default) get the latest year that fits,
+    given ref, the end of the export range (default: now).
+    """
+    date_str = re.sub(r'\s+', ' ', (value or '').strip())
     if not date_str or date_str in LSF_NO_DATE:
         return ''
-    # Normalise double-space before single-digit day to single space
-    date_str = re.sub(r'\s+', ' ', date_str)
-    for fmt in LSF_DATE_FORMATS:
+    for fmt in NUMERIC_DATE_FORMATS:
         try:
             return datetime.strptime(date_str, fmt).strftime('%Y-%m-%d %H:%M:%S')
         except ValueError:
             continue
-    return ''
+    match = LSF_TIME_RE.match(date_str)
+    if not match or match.group('mon') not in MONTHS:
+        return ''
+    month, day = MONTHS[match.group('mon')], int(match.group('day'))
+    weekday = None
+    if match.group('wday'):
+        if match.group('wday') not in WEEKDAYS:
+            return ''
+        weekday = WEEKDAYS[match.group('wday')]
+    if match.group('year'):
+        year = int(match.group('year'))
+    else:
+        year = guess_year(month, day, weekday, ref or datetime.now())
+        if year is None:
+            return ''
+    try:
+        when = datetime(year, month, day, int(match.group('hour')), int(match.group('minute')),
+                        int(match.group('second') or 0))
+    except ValueError:
+        return ''
+    return when.strftime('%Y-%m-%d %H:%M:%S')
 
 
 def lsf_mem_mb(value):
     """Convert an LSF memory value to whole MB, or '' if it has no number.
 
-    "MAX MEM" (LSF 10.x) and "Memory Utilized" (LSF 9.x) look like
-    "44171 MB", "43.1 GB", "44171MB" or "44171". No unit means MB.
+    bhist's "MAX MEM" looks like "44171 Mbytes" or "43.1 Gbytes"; bacct's MEM
+    like "43G" or "0K". No unit means MB.
     """
-    mem_match = re.match(r'([\d.]+)\s*([KMGT])?B?', value.strip())
+    mem_match = re.match(r'(\d+(?:\.\d+)?)\s*([KMGT])?', (value or '').strip(), re.I)
     if not mem_match:
         return ''
     mem_value = float(mem_match.group(1))
-    mem_unit = mem_match.group(2) if mem_match.group(2) else 'M'
-    if mem_unit == 'G':
-        mem_mb = int(mem_value * 1024)
-    elif mem_unit == 'K':
-        mem_mb = int(mem_value / 1024)
-    elif mem_unit == 'T':
-        mem_mb = int(mem_value * 1024 * 1024)
-    else:  # M or no unit
-        mem_mb = int(mem_value)
-    return str(mem_mb)
+    factor = {'K': 1 / 1024, 'M': 1, 'G': 1024, 'T': 1024 * 1024}[(mem_match.group(2) or 'M').upper()]
+    return str(int(mem_value * factor))
 
 
-def lsf_elapsed_seconds(value):
-    """Convert an elapsed time ("123.45 sec" or "HH:MM:SS") to whole seconds, or ''."""
-    if 'sec' in value:
-        time_match = re.match(r'([\d.]+)', value.strip())
-        if time_match:
-            return str(int(float(time_match.group(1))))
-    elif ':' in value:
-        # Parse HH:MM:SS format
-        parts = value.strip().split(':')
-        if len(parts) == 3:
-            try:
-                h, m, s = parts
-                seconds = int(h)*3600 + int(m)*60 + float(s)
-                return str(int(seconds))
-            except (TypeError, ValueError, OverflowError, OSError):
-                pass  # not a number or time: leave the field blank
-    return ''
+def unwrap_lines(lines):
+    """Yield bhist's lines with each wrapped line joined back into one.
+
+    bhist breaks lines at 80 columns, even mid-word, and indents the rest 21
+    spaces, so the indent is dropped and nothing is put in its place.
+    """
+    current = None
+    for raw in lines:
+        line = raw.rstrip('\r\n')
+        if current is not None and line.startswith(CONTINUATION):
+            current += line[len(CONTINUATION):]
+            continue
+        if current is not None:
+            yield current.rstrip()
+        current = line
+    if current is not None:
+        yield current.rstrip()
 
 
 def parse_job_header(line):
-    """Start a record from a "Job <12345>, Job Name <jobname>, User <username>" line."""
-    record = {}
-    job_match = re.search(r'Job <(\d+)>', line)
-    if job_match:
-        record['job_id'] = job_match.group(1)
-
-    user_match = re.search(r'User <([^>]+)>', line)
-    if user_match:
-        record['user'] = user_match.group(1)
-
-    name_match = re.search(r'Job Name <([^>]+)>', line)
-    if name_match:
-        record['job_name'] = name_match.group(1)
+    """Start a record from a "Job <1001>, Job Name <x>, User <alice>, ..." line, or return None."""
+    match = JOB_ID_RE.match(line)
+    if not match:
+        return None
+    record = {'job_id': match.group(1)}
+    # The command can hold anything, "<" and ">" included, so stop there.
+    fields = line.split(', Command <', 1)[0]
+    for column, key in HEADER_FIELDS:
+        found = re.search(r'(?:^|, )' + re.escape(key) + r' <([^>]*)>', fields)
+        if found:
+            record[column] = found.group(1)
     return record
 
 
-def split_bhist_field(line):
-    """Split a "Key: value" line into (key, value), or return None.
-
-    Lines indented 20 or more spaces are continuations, and a colon further
-    than 40 characters in is part of a value, not the end of a key.
-    """
-    if ':' in line and not line.startswith(' ' * 20):
-        colon_pos = line.find(':')
-        if colon_pos > 0 and colon_pos < 40:  # Reasonable key length
-            return line[:colon_pos].strip(), line[colon_pos+1:].strip()
-    return None
+def rusage_mem(res_req):
+    """The mem= value of a resource requirement's rusage[] section, as written ('4096', '4GB'), or ''."""
+    match = RUSAGE_MEM_RE.search(res_req)
+    if not match:
+        return ''
+    number = match.group(1)
+    if '.' in number and float(number) == int(float(number)):
+        number = str(int(float(number)))
+    return number + match.group(2).upper()
 
 
-def apply_bhist_field(record, key, value):
-    """Map one bhist -l field onto the record's standard fields."""
-    if key == 'User':
-        record['user'] = value.split('<')[1].split('>')[0] if '<' in value else value
+def ordered_hosts(text):
+    """Host names in "<4*node1> <node2>" or "<node1> <node1>" lists, in order, each once."""
+    hosts = []
+    for host in HOST_RE.findall(text):
+        if host not in hosts:
+            hosts.append(host)
+    return hosts
 
-    elif key == 'User Group':
-        record['group'] = value
 
-    elif key == 'Project Name':
-        record['account'] = value
-        # Also use Project Name as QoS identifier
-        record['qos'] = value
-
-    elif key == 'Service Class':
-        # Service Class can be used as QoS (alternative to Project Name)
-        if 'qos' not in record or not record['qos']:
-            record['qos'] = value
-
-    elif key == 'Priority':
-        # Job priority value
-        # Format: usually an integer or float
-        priority_match = re.search(r'([\d.]+)', value)
-        if priority_match:
-            record['priority'] = priority_match.group(1)
-
-    elif key == 'Job Name':
-        record['job_name'] = value
-
-    elif key == 'Queue':
-        record['queue'] = value.split('<')[1].split('>')[0] if '<' in value else value
-
-    elif key == 'Command':
-        # Store command for reference
-        record['command'] = value[:100]  # Truncate long commands
-
-    elif key == 'Processors Requested':
-        # Extract number of processors REQUESTED
-        match = re.search(r'(\d+)\s+(?:Processor|Task|Core)', value)
-        if match:
-            record['cpus_req'] = match.group(1)
-        else:
-            # Try to find any number
-            match = re.search(r'(\d+)', value)
-            if match:
-                record['cpus_req'] = match.group(1)
-
-    elif key in ['MAX MEM', 'Memory Utilized']:
-        # Maximum memory used — "MAX MEM" (LSF 10.x), "Memory Utilized" (LSF 9.x)
-        mem_mb = lsf_mem_mb(value)
-        if mem_mb:
-            record['mem_used'] = mem_mb
-
-    elif key == 'CPU time':
-        # CPU time in seconds (format: "123.45 sec")
-        cpu_match = re.match(r'([\d.]+)', value.strip())
-        if cpu_match:
-            record['cpu_time_used'] = str(float(cpu_match.group(1)))
-
-    elif 'elapsed time' in key.lower():
-        # Walltime/elapsed time
-        walltime = lsf_elapsed_seconds(value)
-        if walltime:
-            record['walltime_used'] = walltime
-
-    elif key == 'Requested Resources':
-        # Extract memory and other resource requests
-        # Format: rusage[mem=8192,duration=1h] span[hosts=1]
-
-        # Memory
-        mem_match = re.search(r'mem=(\d+)', value)
-        if mem_match:
-            record['mem_req'] = mem_match.group(1)
-
-        # Span/hosts
-        hosts_match = re.search(r'hosts=(\d+)', value)
-        if hosts_match:
-            record['nodes'] = hosts_match.group(1)
-
-        span_match = re.search(r'span\[([^\]]+)\]', value)
-        if span_match:
-            record['span'] = span_match.group(1)
-
-    elif key == 'Execution Home':
-        pass  # Not needed for analysis
-
-    elif key == 'Execution CWD':
-        pass  # Not needed for analysis
-
-    elif key == 'Execution Hosts':
-        # Extract hostnames from format like: <host1>*4 <host2>*2
-        hosts = re.findall(r'<([^>]+)>', value)
+def apply_event(record, when, what, ref=None):
+    """Apply one timed event line ("Submitted from host ...", "Done successfully. ...") to the record."""
+    time = parse_lsf_date(when, ref)
+    if what.startswith('Submitted from host'):
+        record['submit_time'] = time
+        queue = QUEUE_RE.search(what)
+        if queue:
+            record['queue'] = queue.group(1)
+        tasks = TASKS_RE.search(what)
+        if tasks:
+            record['cpus_req'] = tasks.group(1)
+        requested = what.find('Requested Resources <')
+        if requested >= 0 and rusage_mem(what[requested:]):
+            record['mem_req'] = rusage_mem(what[requested:])
+    elif what.startswith('Dispatched'):
+        record['start_time'] = time  # a requeued job's last dispatch is the run that ended
+        hosts = ordered_hosts(what.split(', Effective RES_REQ', 1)[0].split(', Allocated', 1)[0])
         if hosts:
-            # Get unique hostnames
-            unique_hosts = list(set(hosts))
-            record['nodelist'] = ','.join(unique_hosts)
-            record['nodes'] = str(len(unique_hosts))
+            record['nodelist'] = ','.join(hosts)
+            record['nodes'] = str(len(hosts))
+        effective = what.find('Effective RES_REQ <')
+        if effective >= 0 and rusage_mem(what[effective:]):
+            record['_effective_mem_req'] = rusage_mem(what[effective:])
+    elif what.startswith('Switched to Queue'):
+        queue = QUEUE_RE.search(what)
+        if queue:
+            record['queue'] = queue.group(1)
+    elif what.startswith('Done successfully'):
+        record.update(status='DONE', exit_status='0', end_time=time)
+    elif what.startswith('Exited'):
+        code = EXIT_CODE_RE.search(what)
+        record.update(status='EXIT', exit_status=code.group(1) if code else '', end_time=time)
+    elif what.startswith('Completed <'):
+        record['status'] = 'DONE' if what.startswith('Completed <done>') else 'EXIT'
+        record['end_time'] = time
 
-    elif key in TIME_KEYS:
-        iso_time = parse_lsf_date(value)
-        if iso_time:
-            if key in SUBMIT_TIME_KEYS:
-                record['submit_time'] = iso_time
-            elif key in START_TIME_KEYS:
-                if 'start_time' not in record:
-                    record['start_time'] = iso_time
-            elif key in END_TIME_KEYS:
-                record['end_time'] = iso_time
-
-    elif key == 'Status':
-        # Job status: DONE, EXIT, etc.
-        record['status'] = value
-
-    elif key == 'Exit Code':
-        record['exit_status'] = value
+    cpu = CPU_TIME_RE.search(what)
+    if cpu:
+        record['cpu_time_used'] = str(float(cpu.group(1)))
+    sampled = SAMPLED_MEM_RE.search(what)
+    if sampled and what.startswith('Resource usage collected'):
+        mem_mb = lsf_mem_mb(sampled.group(1))
+        if mem_mb and int(mem_mb) > int(record.get('_sampled_mem', '0')):
+            record['_sampled_mem'] = mem_mb
 
 
-def parse_bhist_records(lines):
-    """Parse bhist -l output lines into one record dict per job with a job ID."""
-    # Records are separated by blank lines or "Job <jobid>"
+def apply_table(record, table):
+    """Use the time summary (PEND ... RUN ... TOTAL) or bacct's accounting table.
+
+    The table only fills in what the events left blank.
+    """
+    if table.get('RUN', '').isdigit():
+        record.setdefault('walltime_used', table['RUN'])
+    if re.match(r'^\d+(\.\d+)?$', table.get('CPU_T', '')):
+        record.setdefault('cpu_time_used', str(float(table['CPU_T'])))
+    if table.get('MEM') and lsf_mem_mb(table['MEM']):
+        record.setdefault('mem_used', lsf_mem_mb(table['MEM']))
+    if table.get('STATUS') in ('done', 'exit'):
+        record.setdefault('status', table['STATUS'].upper())
+
+
+def finish_record(record):
+    """Fill what is still blank from second-best sources, then drop the working keys."""
+    if not record.get('mem_req') and record.get('_effective_mem_req'):
+        record['mem_req'] = record['_effective_mem_req']
+    if not record.get('mem_used') and record.get('_sampled_mem'):
+        record['mem_used'] = record['_sampled_mem']
+    return {k: v for k, v in record.items() if not k.startswith('_')}
+
+
+def parse_bhist_records(lines, ref=None):
+    """Parse bhist -l or bacct -l output into one record dict per job.
+
+    ref is the end of the export range, for times printed without a year.
+    """
     records = []
-    current_record = {}
-    in_summary = False
-
-    for line in lines:
-        line = line.rstrip()
-
-        # Skip header/summary lines
-        if 'Summary of time in seconds' in line or 'SUMMARY' in line:
-            in_summary = True
+    current = None
+    table_header = None
+    for line in unwrap_lines(lines):
+        header = parse_job_header(line)
+        if header is not None:
+            if current is not None:
+                records.append(finish_record(current))
+            current, table_header = header, None
             continue
-        if in_summary and line.startswith('---'):
-            in_summary = False
+        if line.startswith('-----'):
+            if current is not None:
+                records.append(finish_record(current))
+            current, table_header = None, None
             continue
-        if in_summary:
+        if current is None:
+            continue  # bacct's preamble and SUMMARY, error messages
+
+        event = EVENT_RE.match(line)
+        if event:
+            apply_event(current, event.group(1), event.group(2), ref)
             continue
-
-        # New job record
-        if line.startswith('Job <'):
-            if current_record and 'job_id' in current_record:
-                records.append(current_record)
-            current_record = parse_job_header(line)
+        if 'MAX MEM:' in line:
+            mem_mb = lsf_mem_mb(line.split('MAX MEM:', 1)[1])
+            if mem_mb:
+                current['mem_used'] = mem_mb
             continue
-
-        # Skip empty lines
-        if not line.strip():
-            continue
-
-        # Parse key: value pairs (lines with colons)
-        field = split_bhist_field(line)
-        if field:
-            apply_bhist_field(current_record, *field)
-
-    # Add last record
-    if current_record and 'job_id' in current_record:
-        records.append(current_record)
+        tokens = line.split()
+        if table_header is not None and len(tokens) == len(table_header):
+            apply_table(current, dict(zip(table_header, tokens)))
+            table_header = None
+        elif len(tokens) >= 3 and all(TABLE_HEADER_RE.match(t) for t in tokens):
+            table_header = tokens
+    if current is not None:
+        records.append(finish_record(current))
     return records
+
+
+def merge_accounting(records, acct_records):
+    """Fill blanks in the bhist records from bacct's, and add the jobs only bacct has."""
+    by_id = {}
+    merged = []
+    for record in records:
+        merged.append(record)
+        by_id[record['job_id']] = record
+    for acct in acct_records:
+        record = by_id.get(acct['job_id'])
+        if record is None:
+            merged.append(acct)
+            by_id[acct['job_id']] = acct
+            continue
+        for key, value in acct.items():
+            if value and not record.get(key):
+                record[key] = value
+    return merged
+
+
+def range_end(value):
+    """The export's end date (YYYY/MM/DD, end of that day), or now when not given."""
+    try:
+        return datetime.strptime(value, '%Y/%m/%d') + timedelta(days=1)
+    except (TypeError, ValueError):
+        return datetime.now()
 
 
 def job_output_row(rec, scheduler, scheduler_version):
     """Turn a parsed record into a CSV row with every column in FIELDNAMES."""
-    # Ensure all fields exist with defaults
     row = {k: rec.get(k, '') for k in FIELDNAMES}
     row['scheduler'] = scheduler
     row['scheduler_version'] = scheduler_version
@@ -300,20 +352,21 @@ if __name__ == '__main__':
     have_bacct = sys.argv[4] == 'true' if len(sys.argv) > 4 else False
     scheduler = sys.argv[5] if len(sys.argv) > 5 else 'lsf'
     scheduler_version = sys.argv[6] if len(sys.argv) > 6 else 'unknown'
+    ref = range_end(sys.argv[7] if len(sys.argv) > 7 else None)
 
-    # Read bhist -l output
     print("Parsing bhist output...", file=sys.stderr)
-
     with open(temp_file) as f:
-        records = parse_bhist_records(f)
-
+        records = parse_bhist_records(f, ref)
     print(f"Parsed {len(records)} job records from bhist", file=sys.stderr)
 
-    # Optionally merge bacct data if available
     if have_bacct and bacct_file:
-        print("Parsing bacct output for enhanced resource data...", file=sys.stderr)
-        # TODO: Parse bacct output and merge with bhist records
-        # bacct has more detailed resource usage info
+        print("Parsing bacct output for resource usage...", file=sys.stderr)
+        with open(bacct_file) as f:
+            acct_records = parse_bhist_records(f, ref)
+        before = len(records)
+        records = merge_accounting(records, acct_records)
+        print(f"Read {len(acct_records)} bacct records; {len(records) - before} jobs "
+              "were only in bacct", file=sys.stderr)
 
     output_records = []
     sparse_count = 0

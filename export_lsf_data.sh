@@ -46,7 +46,7 @@ fi
 echo "Parsing LSF output into CSV format..."
 
 # Parse bhist output into CSV
-sje_python lsf_jobs_basic "${TEMP_FILE}" "${OUTPUT_FILE}"
+sje_python lsf_jobs_basic "${TEMP_FILE}" "${OUTPUT_FILE}" "${END_DATE}"
 
 sje_finish_export "LSF" "${OUTPUT_FILE}"
 sje_next_steps "${OUTPUT_FILE}" "lsf"
