@@ -276,6 +276,56 @@ PYEOF
 }
 
 # ---------------------------------------------------------------------------
+# UGE: export_uge_cluster_config.sh (#55)
+# ---------------------------------------------------------------------------
+
+# mock_qhost [text-only]: qhost -xml prints the XML fixture, or fails when
+# text-only is given; plain qhost -F prints the text fixture
+mock_qhost() {
+    local mock_dir="$TEST_DIR/mock_bin"
+    mkdir -p "$mock_dir"
+    cat > "$mock_dir/qhost" <<EOF
+#!/bin/bash
+for arg in "\$@"; do
+    if [[ "\$arg" == "-xml" ]]; then
+        [[ "${1:-}" == "text-only" ]] && exit 1
+        cat "$FIXTURES/uge/qhost_F.xml"
+        exit 0
+    fi
+done
+cat "$FIXTURES/uge/qhost.txt"
+EOF
+    chmod +x "$mock_dir/qhost"
+}
+
+@test "UGE export_uge_cluster_config: XML gives CPUs, memory in MB and arch" {
+    mock_qhost
+    PATH="$TEST_DIR/mock_bin:$PATH" run bash "$REPO_ROOT/export_uge_cluster_config.sh"
+    [ "$status" -eq 0 ]
+    csv_file=$(ls uge_cluster_config_*.csv | head -1)
+    assert_csv_rows "$csv_file" 2
+    assert_csv_field "$csv_file" 1 hostname gpu-node01.cluster.example.edu
+    assert_csv_field "$csv_file" 1 num_proc 32
+    assert_csv_field "$csv_file" 1 mem_total_mb 257638
+    assert_csv_field "$csv_file" 1 arch lx-amd64
+    assert_csv_field "$csv_file" 1 load_avg 12.03
+    [[ "$output" == *"Total CPUs: 96"* ]]
+}
+
+@test "UGE export_uge_cluster_config: text output read by column name" {
+    mock_qhost text-only
+    PATH="$TEST_DIR/mock_bin:$PATH" run bash "$REPO_ROOT/export_uge_cluster_config.sh"
+    [ "$status" -eq 0 ]
+    csv_file=$(ls uge_cluster_config_*.csv | head -1)
+    assert_csv_rows "$csv_file" 6
+    assert_csv_field "$csv_file" 1 num_proc 32
+    assert_csv_field "$csv_file" 1 mem_total_mb 262144
+    assert_csv_field "$csv_file" 1 slots_total ""
+    run grep -c '^global,' "$csv_file"
+    [ "$output" = "0" ]
+}
+
+# ---------------------------------------------------------------------------
 # HTCondor: export_htcondor_data.sh
 # ---------------------------------------------------------------------------
 

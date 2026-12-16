@@ -51,8 +51,14 @@ class SplitQacctLineTest(unittest.TestCase):
         self.assertEqual(split_qacct_line('failed       100 : assumedly after job'),
                          ('failed', '100 : assumedly after job'))
 
+    def test_a_single_space_after_a_long_key(self):
+        # qacct pads keys to 13 characters: ru_wallclock (12) gets one space
+        self.assertEqual(split_qacct_line('ru_wallclock 8118'), ('ru_wallclock', '8118'))
+        self.assertEqual(split_qacct_line('qsub_time    Mon Jan 15 08:00:00 2024'),
+                         ('qsub_time', 'Mon Jan 15 08:00:00 2024'))
+
     def test_not_a_field(self):
-        for line in ('', '  indented   line', 'keyonly'):
+        for line in ('', '  indented   line', 'keyonly', '\tindented value'):
             self.assertIsNone(split_qacct_line(line), line)
 
 
@@ -97,6 +103,14 @@ class ApplyQacctFieldTest(unittest.TestCase):
         self.assertEqual(fields(('cpu', '12'))['cpu_time_used'], '12.0')
         self.assertEqual(fields(('wallclock', '77.9'))['walltime_used'], '77')
         self.assertEqual(fields(('cpu', 'n/a'), ('ru_wallclock', '')), {})
+
+    def test_times_with_a_seconds_suffix(self):
+        record = fields(('cpu', '8134.224s'), ('ru_wallclock', '8118.000s'))
+        self.assertEqual(record, {'cpu_time_used': '8134.224', 'walltime_used': '8118'})
+
+    def test_qsub_time_is_the_submit_time(self):
+        self.assertEqual(fields(('qsub_time', 'Mon Jan 15 08:00:00 2024')),
+                         {'submit_time': '2024-01-15 08:00:00'})
 
     def test_dates(self):
         record = fields(('submission_time', 'Mon Jan 15 08:00:00 2024'),
@@ -165,6 +179,8 @@ class ParseQacctRecordsTest(unittest.TestCase):
         self.assertEqual([r['pe_name'] for r in records], ['smp', 'smp', 'mpi'])
         self.assertEqual(records[1]['exit_status'], '1')
         self.assertEqual(records[0]['start_time'], '2024-01-15 08:05:12')
+        self.assertEqual(records[0]['submit_time'], '2024-01-15 08:00:00')
+        self.assertEqual([r['walltime_used'] for r in records], ['8118', '312', '5400'])
 
 
 class EstimateNodesTest(unittest.TestCase):

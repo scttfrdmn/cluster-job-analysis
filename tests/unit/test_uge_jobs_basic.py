@@ -16,17 +16,28 @@ class SplitQacctRecordsTest(unittest.TestCase):
     def test_key_value_dict_per_record(self):
         text = ('==============================================================\n'
                 'qname        gpu.q\n'
+                'jobnumber    7\n'
                 'qsub_time    Mon Jan  1 00:00:00 2024\n'
                 'ru_wallclock 8118\n'
                 '# comment\n'
                 'keyonly\n'
                 '\n'
                 '==============================================================\n'
-                '  owner      bob  \n')
+                '  owner      bob  \n'
+                '  jobnumber  8\n')
         self.assertEqual(split_qacct_records(text.splitlines(True)), [
-            {'qname': 'gpu.q', 'qsub_time': 'Mon Jan  1 00:00:00 2024', 'ru_wallclock': '8118'},
-            {'owner': 'bob'},
+            {'qname': 'gpu.q', 'jobnumber': '7', 'qsub_time': 'Mon Jan  1 00:00:00 2024',
+             'ru_wallclock': '8118'},
+            {'owner': 'bob', 'jobnumber': '8'},
         ])
+
+    def test_blocks_without_a_job_number_are_not_jobs(self):
+        text = ('Total System Usage\n'
+                '==============================================================\n'
+                'qname        gpu.q\n'
+                '==============================================================\n'
+                'jobnumber    9\n')
+        self.assertEqual(split_qacct_records(text.splitlines(True)), [{'jobnumber': '9'}])
 
     def test_empty_input(self):
         self.assertEqual(split_qacct_records([]), [])
@@ -45,6 +56,10 @@ class ParseUgeDateTest(unittest.TestCase):
         self.assertEqual(parse_uge_date('Mon Jan  1 00:00:00 2024'), '2024-01-01 00:00:00')
 
     def test_not_reported_is_blank(self):
+        self.assertEqual(parse_uge_date('01/15/2024 08:01:00'), '2024-01-15 08:01:00')
+        # Anything else is blank, so the column never mixes formats
+        self.assertEqual(parse_uge_date('2024-01-15T08:01:00'), '')
+        self.assertEqual(parse_uge_date('-/-'), '')
         self.assertEqual(parse_uge_date(''), '')
         self.assertEqual(parse_uge_date('-'), '')
 
