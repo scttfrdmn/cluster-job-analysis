@@ -80,7 +80,9 @@ jobs:
     - name: Install coverage and bats
       run: |
         pip install coverage
-        sudo apt-get update
+        # A third-party repository on the runner can fail to update; bats
+        # comes from Ubuntu's own
+        sudo apt-get update || echo "apt-get update reported errors; installing anyway"
         sudo apt-get install -y bats
 
     - name: Measure Python coverage (unit and bats tests, 90% minimum)
