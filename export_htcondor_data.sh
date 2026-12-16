@@ -73,7 +73,7 @@ fi
 echo "Parsing HTCondor output into CSV format..."
 
 # Parse condor_history output into CSV
-python3 - "${TEMP_FILE}" "${OUTPUT_FILE}" "htcondor" "${CONDOR_VERSION}" << 'PYTHON_EOF'
+python3 -I - "${TEMP_FILE}" "${OUTPUT_FILE}" "htcondor" "${CONDOR_VERSION}" << 'PYTHON_EOF'
 import csv
 import os
 import sys

@@ -57,7 +57,7 @@ echo ""
 echo "Parsing pbsnodes output into CSV format..."
 
 # Parse pbsnodes output into CSV
-python3 - "${TEMP_FILE}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
+python3 -I - "${TEMP_FILE}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
 import csv
 import re
 import sys
@@ -210,7 +210,7 @@ echo "PBS CLUSTER CONFIGURATION SUMMARY"
 echo "================================================================"
 
 # Calculate summary statistics
-python3 - "${OUTPUT_FILE}" << 'PYTHON_EOF'
+python3 -I - "${OUTPUT_FILE}" << 'PYTHON_EOF'
 import csv
 import sys
 

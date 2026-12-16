@@ -173,7 +173,7 @@ All optional tools are skipped automatically if not installed.
 
 - **Bandit:** ✓ 0 issues found (174 lines scanned)
 - **ShellCheck:** ✓ 0 critical issues (style recommendations only)
-- **Security fuzzing:** ✓ 0 vulnerabilities (18/18 attacks blocked)
+- **Security fuzzing:** ✓ 0 vulnerabilities (20/20 attacks blocked)
 - **Test harness:** ✓ All tests passing
 
 ### What Each Tool Catches

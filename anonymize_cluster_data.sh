@@ -112,7 +112,7 @@ EOF
 #   anonymizer_py check <input_csv>
 #   anonymizer_py run <input_csv> <output_csv> <mapping_file> <job_names_mode>
 anonymizer_py() {
-python3 - "$@" << 'PYTHON_EOF'
+python3 -I - "$@" << 'PYTHON_EOF'
 import csv
 import hashlib
 import hmac

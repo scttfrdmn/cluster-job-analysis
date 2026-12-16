@@ -38,7 +38,7 @@ bhist -C "${START_DATE},${END_DATE}" -l -a > "${TEMP_FILE}"
 echo "Parsing LSF output into CSV format..."
 
 # Parse bhist output into CSV
-python3 - "${TEMP_FILE}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
+python3 -I - "${TEMP_FILE}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
 import csv
 import re
 import sys

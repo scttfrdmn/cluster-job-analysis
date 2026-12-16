@@ -101,7 +101,8 @@ for script in export_*.sh anonymize_cluster_data.sh; do
     block_num=0
 
     while IFS= read -r line; do
-        if [[ "${line}" =~ python3[[:space:]]*\<\<[[:space:]]*[\'\"]*PYTHON_EOF[\'\"]*[[:space:]]*$ ]]; then
+        # Any form: python3 << 'PYTHON_EOF', python3 -I - "arg" << 'PYTHON_EOF'
+        if [[ "${line}" =~ python3([[:space:]]+-[^\<]*)?[[:space:]]*\<\<[[:space:]]*[\'\"]*PYTHON_EOF[\'\"]*[[:space:]]*$ ]]; then
             in_python=1
             python_code=""
             continue

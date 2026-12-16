@@ -67,7 +67,7 @@ Lint all embedded Python code:
 This script:
 1. Extracts every Python heredoc from the export scripts and the anonymizer, in
    both forms used in this repo: `python3 << 'PYTHON_EOF'` and
-   `python3 - "arg" ... << 'PYTHON_EOF'`. Each block ends at a line holding only
+   `python3 -I - "arg" ... << 'PYTHON_EOF'`. Each block ends at a line holding only
    `PYTHON_EOF`
 2. Adds `standardize_cluster_config.py`
 3. Runs `ruff` on all of them, and exits non-zero on any finding. CI fails on

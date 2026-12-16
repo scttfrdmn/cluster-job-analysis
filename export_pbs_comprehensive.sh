@@ -161,7 +161,7 @@ fi
 echo "Parsing accounting records..."
 
 # Parse PBS accounting logs
-python3 - "pbs" "${PBS_VARIANT}" "${PBS_VERSION}" "${ACCT_FILES[@]}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
+python3 -I - "pbs" "${PBS_VARIANT}" "${PBS_VERSION}" "${ACCT_FILES[@]}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
 import bz2
 import csv
 import gzip
