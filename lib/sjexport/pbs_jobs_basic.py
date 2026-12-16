@@ -8,7 +8,7 @@ import sys
 from glob import glob
 
 from sjexport.common import debug_record, field_coverage_summary
-from sjexport.pbs_jobs import epoch_to_iso, parse_end_record
+from sjexport.pbs_jobs import end_time_of, epoch_to_iso, parse_end_record
 
 VERBOSE = os.environ.get('VERBOSE', '0') == '1'
 DEBUG   = os.environ.get('DEBUG',   '0') == '1'
@@ -56,8 +56,7 @@ def end_record_to_row(timestamp, job_id, attrs, scheduler, scheduler_version):
         'nodelist': attrs.get('exec_host', ''),
         'submit_time': '',  # Parse from ctime if available
         'start_time': '',   # Parse from start if available
-        # The record's timestamp (seconds since epoch) is when the job ended
-        'end_time': epoch_to_iso(timestamp),
+        'end_time': end_time_of(timestamp, attrs),
         'exit_status': attrs.get('Exit_status', ''),
     }
 

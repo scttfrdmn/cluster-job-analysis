@@ -31,11 +31,12 @@ class EndRecordToRowTest(unittest.TestCase):
     def test_values_are_copied_as_reported(self):
         attrs = {
             'user': 'alice', 'group': 'physics', 'Account_Name': 'grant1', 'jobname': 'prep',
-            'queue': 'workq', 'ctime': '1705305600', 'start': '1705305912', 'Exit_status': '1',
+            'queue': 'workq', 'ctime': '1705305600', 'start': '1705305912', 'end': '1705311312',
+            'Exit_status': '1',
             'Resource_List.ncpus': '64', 'Resource_List.mem': '128gb',
             'Resource_List.nodect': '2', 'exec_host': 'node101/0-31+node102/0-31',
         }
-        record = end_record_to_row('1705311312', '1001.pbs', attrs, 'pbs', 'test-21.0')
+        record = end_record_to_row('01/15/2024 09:35:12', '1001.pbs', attrs, 'pbs', 'test-21.0')
         self.assertEqual(list(record), FIELDNAMES)
         self.assertEqual(record, {
             'scheduler': 'pbs', 'scheduler_version': 'test-21.0',
@@ -53,7 +54,7 @@ class EndRecordToRowTest(unittest.TestCase):
         self.assertEqual(record['nodes'], '')
 
     def test_unreadable_times_are_blank(self):
-        record = end_record_to_row('01/16/2024 09:00:00', '1', {'ctime': 'x', 'start': ''},
+        record = end_record_to_row('garbage', '1', {'ctime': 'x', 'start': '', 'end': 'y'},
                                    'pbs', 'test')
         self.assertEqual(record['submit_time'], '')
         self.assertEqual(record['start_time'], '')
