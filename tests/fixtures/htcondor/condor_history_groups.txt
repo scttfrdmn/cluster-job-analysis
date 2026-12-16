@@ -1,0 +1,3 @@
+Owner	AcctGroup	AccountingGroup	ClusterId	ProcId	JobStatus	JobPrio	RequestCpus	RequestMemory	RequestGPUs	NumJobStarts	LastRemoteHost	QDate	JobStartDate	CompletionDate	ExitCode	MemoryUsage	RemoteSysCpu	RemoteUserCpu	RemoteWallClockTime	CumulativeRemoteSysCpu	CumulativeRemoteUserCpu
+kim	group_physics.theory	undefined	5001	0	4	0	4	8192	undefined	2	slot1_3@node301	1705305600	1705309200	1705312800	0	2048	0	3500	7200	0	6900
+lee	undefined	group_bio.genomics.lee	5002	0	4	0	1	2048	undefined	1	slot1@node302	1705305600	1705305660	1705306260	0	512	1	590	600	1	590
