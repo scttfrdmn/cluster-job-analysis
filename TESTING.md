@@ -57,6 +57,33 @@ bats tests/
 | `tests/test_validation.bats` | `validation.sh` date, days, path and injection checks |
 | `tests/test_export_common.bats` | What every job exporter shares through `lib/common.sh`: 600 output and checksum, audit log entries, date defaults and range checks, the HTCondor days argument, PBS compressed accounting files, next-steps text that names only real files |
 
+### Python unit tests
+
+`tests/unit/` holds unit tests for the functions in `lib/sjexport/`, written with
+the standard library's `unittest`, so they need nothing installed. `run_checks.sh`
+and CI run them:
+
+```bash
+./run_unit_tests.sh          # all of them
+./run_unit_tests.sh -v       # one line per test
+./run_unit_tests.sh -k Runaway   # tests whose name matches
+```
+
+pytest finds the same tests if you prefer it (`pytest tests/unit`);
+`tests/unit/conftest.py` puts `lib/` on the path.
+
+There is one file per module (`test_<module>.py`). The bats suite runs each
+exporter end to end; the unit tests pin down the edge cases one function at a
+time: duration and memory formats, TRES strings, step merging, host list
+expansion, ID assignment, the mapping file. Unit-test a parser by calling its
+functions with small inline strings rather than adding fixture files. The tests
+must pass on Python 3.6, the oldest version the scripts support:
+
+```bash
+docker run --rm -v "$PWD":/src:ro -w /src -e PYTHONPATH=/src/lib python:3.6-slim \
+    python3 -B -m unittest discover -s tests/unit -t tests/unit
+```
+
 ## Running Python Linting
 
 Lint all Python code:

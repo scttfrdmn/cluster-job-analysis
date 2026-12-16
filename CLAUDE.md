@@ -64,6 +64,7 @@ gh project view 24 --owner scttfrdmn
 ├── security_logging.sh      # Security audit logging
 ├── validation.sh            # Input validation library
 ├── test_exports.sh          # Test harness
+├── run_unit_tests.sh        # Python unit tests (tests/unit/)
 ├── security_tests.sh        # Security fuzzing tests
 ├── run_checks.sh            # Run all quality checks
 ├── run_bandit.sh            # Python security scanner
@@ -154,6 +155,8 @@ When adding new code, source `lib/common.sh`. It loads `validation.sh` and
 ### Required Tests
 
 All changes must pass:
+- ✅ `bats tests/` - bats suite (parsers, integration, anonymizer, validation)
+- ✅ `./run_unit_tests.sh` - Python unit tests (`tests/unit/`, stdlib unittest)
 - ✅ `./test_exports.sh` - 9 core tests
 - ✅ `./security_tests.sh` - 23 security tests
 - ✅ `./lint_python.sh` - Python linting (if ruff installed)
@@ -198,6 +201,8 @@ See `.github/workflows/security.yml`.
   `sys.path`, and `-B` avoids root-owned `__pycache__` under sudo
 - Module-level code is imports, constants and functions only (importable by unit
   tests); the script flow goes under `if __name__ == '__main__':`
+- Pass what a function needs as parameters rather than reading globals set in
+  `__main__`, and add tests in `tests/unit/test_<module>.py`
 - Python 3.6 compatible
 - Follow PEP 8 (enforced by ruff)
 - Use standard library only (no external dependencies)

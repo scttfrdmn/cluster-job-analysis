@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Python unit tests** in `tests/unit/`, using the standard library's
+  `unittest` (pytest also runs them), with `./run_unit_tests.sh`. They cover
+  the SLURM parser (durations, memory, TRES, step merging, runaway check),
+  the anonymizer (column rules, host lists, IDs, mapping file, project
+  pattern), and the shared helpers. They run in CI and in `run_checks.sh`,
+  which now also runs `security_tests.sh` (#1).
+
 ### Changed
 - **All scripts**: the Python that parses scheduler output and anonymizes data
   moved out of heredocs into `lib/sjexport/`, one module per step, run through
