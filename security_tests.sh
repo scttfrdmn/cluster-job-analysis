@@ -233,9 +233,9 @@ test_result "Module hijack - planted modules in the working directory are not im
     "(cd '${HIJACK_DIR}' && '${REPO_DIR}/anonymize_cluster_data.sh' in.csv out.csv map.txt) && [[ ! -e '${HIJACK_DIR}/HIJACKED' ]]" \
     0
 
-# Test 6.2: no script runs embedded Python without -I
-test_result "Module hijack - every embedded python3 runs isolated (-I)" \
-    "! grep -nE '^[[:space:]]*python3[[:space:]]+(-[[:space:]]|<<)' '${REPO_DIR}'/*.sh" \
+# Test 6.2: every python3 the scripts run starts in isolated mode (-I)
+test_result "Module hijack - every python3 call in the scripts runs isolated (-I)" \
+    "! grep -nE '^[[:space:]]*python3[[:space:]]+([^-[:space:]]|-[^I]|<<)' '${REPO_DIR}'/*.sh '${REPO_DIR}'/lib/*.sh && grep -q 'python3 -I ' '${REPO_DIR}/lib/common.sh'" \
     0
 
 rm -rf "${HIJACK_DIR}"

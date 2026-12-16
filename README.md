@@ -17,6 +17,10 @@ Scripts for collecting **job history** and **cluster configuration** from HPC sc
 
 ## Quick Start
 
+Run the scripts from a checkout of this repository, or copy the whole directory.
+The scripts need `validation.sh`, `security_logging.sh` and the `lib/` directory
+next to them: `lib/` holds the Python that parses scheduler output.
+
 ### 1. Export Job Data
 
 ```bash
@@ -517,7 +521,7 @@ pass `--yes` to continue anyway.
 Validates:
 - Python/Bash version compatibility
 - Script executability
-- Python syntax in embedded code
+- Python syntax in `lib/`
 - Anonymization functionality
 - File permissions security
 - Documentation completeness

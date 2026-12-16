@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **All scripts**: the Python that parses scheduler output and anonymizes data
+  moved out of heredocs into `lib/sjexport/`, one module per step, run through
+  `lib/sje.py`. **Scripts now need the `lib/` directory next to them**, as they
+  already needed `validation.sh` and `security_logging.sh`. Output is unchanged.
+  The duplicated helpers (`debug_record`, `field_coverage_summary`,
+  `qacct_mem_mb`) are now single shared copies (#8).
+
+### Security
+- **Bandit** now scans all of the Python. It only saw `.py` files, so the
+  embedded code had never been scanned. Its findings are fixed: silent
+  `except Exception: pass` blocks around number and time parsing now catch only
+  conversion errors, and `qhost -xml` output with a DTD or entity declarations
+  is refused before parsing (#8).
+- Python runs with `-B`, so exporters run under `sudo` don't leave root-owned
+  `__pycache__` directories in the checkout (#8).
+
 ## [1.4.1] - 2026-12-15
 
 Security release. Upgrade if you run any exporter or the anonymizer, especially

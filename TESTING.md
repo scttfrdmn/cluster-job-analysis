@@ -18,7 +18,7 @@ Test harness validates:
 - Python availability and version
 - Bash version compatibility
 - Script executability
-- Python syntax in embedded code
+- Python syntax in `lib/`
 - Standard library imports
 - Anonymization functionality
 - Documentation completeness
@@ -58,20 +58,17 @@ bats tests/
 
 ## Running Python Linting
 
-Lint all embedded Python code:
+Lint all Python code:
 
 ```bash
 ./lint_python.sh
 ```
 
 This script:
-1. Extracts every Python heredoc from the export scripts and the anonymizer, in
-   both forms used in this repo: `python3 << 'PYTHON_EOF'` and
-   `python3 -I - "arg" ... << 'PYTHON_EOF'`. Each block ends at a line holding only
-   `PYTHON_EOF`
-2. Adds `standardize_cluster_config.py`
-3. Runs `ruff` on all of them, and exits non-zero on any finding. CI fails on
-   lint findings
+1. Fails if a shell script embeds Python in a heredoc: Python belongs in
+   `lib/sjexport/`, where it is linted, scanned by bandit and unit tested
+2. Runs `ruff` on `lib/`, `standardize_cluster_config.py` and `tests/unit/`, and
+   exits non-zero on any finding. CI fails on lint findings
 
 **Prerequisites:**
 ```bash
@@ -168,7 +165,7 @@ All tests must pass (0 vulnerabilities) before deployment.
 | Python availability | Check Python 3.6+ installed | `python3 --version` succeeds |
 | Bash version | Check Bash 3.2+ available | Bash major version >= 3 |
 | Script executability | All export scripts have +x | All `.sh` files executable |
-| Python syntax | Embedded Python code is valid | All heredocs compile without errors |
+| Python syntax | Python in `lib/` is valid | Every `lib/` module compiles |
 | Standard library | Required modules available | csv, sys, datetime, re, os, etc. |
 | Anonymization | Test with sample data | Output creates proper anonymized CSV |
 | Documentation | README has key sections | Quick Start, Requirements, etc. present |
@@ -356,8 +353,8 @@ apt-get install shellcheck
 If tests report syntax errors:
 
 1. **Check Python version:** Requires Python 3.6+
-2. **Validate heredocs:** Ensure `PYTHON_EOF` markers are correct
-3. **Run directly:** Extract and test problematic code manually
+2. **Run directly:** `python3 -I -B lib/sje.py <module> <args>` runs one module
+   the way the scripts do
 
 ### Test failures after modifications
 

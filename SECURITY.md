@@ -173,8 +173,13 @@ Temporary files are created with secure permissions (0600) using `mktemp`. This 
 **Security Level**: Good ✓
 
 - Uses `set -euo pipefail` for error handling
-- Runs all embedded Python with `python3 -I` (isolated mode), so modules in the
-  working directory, `PYTHONPATH` and the user site directory are never imported
+- Runs all Python with `python3 -I -B lib/sje.py` (isolated mode), so modules in
+  the working directory, `PYTHONPATH` and the user site directory are never
+  imported, and no `__pycache__` is written
+- All Python is in `lib/`, where bandit scans it. Before v1.5 it was embedded in
+  heredocs that bandit never saw
+- Refuses XML with a DTD or entity declarations (`qhost -xml`), which rules out
+  entity expansion attacks with the standard library parser
 - Temporary files with secure permissions
 - No eval or dangerous operations
 - Proper variable quoting
