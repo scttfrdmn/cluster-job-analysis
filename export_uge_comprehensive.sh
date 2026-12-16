@@ -169,7 +169,7 @@ fi
 echo "Parsing qacct output into standardized CSV format..."
 
 # Parse qacct output into CSV
-python3 - "${TEMP_FILE}" "${PE_CONFIG_FILE}" "${OUTPUT_FILE}" "uge" "${GE_VARIANT}" "${GE_VERSION}" << 'PYTHON_EOF'
+python3 -I - "${TEMP_FILE}" "${PE_CONFIG_FILE}" "${OUTPUT_FILE}" "uge" "${GE_VARIANT}" "${GE_VERSION}" << 'PYTHON_EOF'
 import csv
 import os
 import re

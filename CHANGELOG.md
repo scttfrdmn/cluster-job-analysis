@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **All scripts**: embedded Python now runs with `python3 -I`. It ran as
+  `python3 -`, which puts the current directory first on `sys.path`, so a
+  planted `csv.py` (or any imported module name) in the directory where an
+  exporter or the anonymizer ran would execute with the caller's privileges,
+  including root under `sudo`. Isolated mode also ignores `PYTHONPATH` and the
+  user site directory (#41).
+
+### Fixed
+- **Cluster config bundle**: `export_cluster_configs_all.sh` wrote no UGE, PBS
+  or LSF config. Each parser ran without its arguments, followed by a
+  `python3 -` with no program that waited on the terminal. With that fixed:
+  the PBS parser no longer turns every attribute line into a node, and LSF
+  `cpus` comes from `lshosts` (blank without it) while `max_jobs` is bhosts'
+  `MAX`, where they held `MAX` and the current job count (#42).
+
 ## [1.4.0] - 2026-12-15
 
 Adds project grouping to the anonymizer and fixes bugs found after 1.3.0.

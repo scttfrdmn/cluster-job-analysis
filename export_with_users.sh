@@ -105,7 +105,7 @@ fi
 echo "Converting to standardized CSV format..."
 
 # Convert pipe-separated sacct output to standardized comma-separated CSV
-python3 - "${TEMP_FILE}" "${OUTPUT_FILE}" "slurm" "${SLURM_VERSION}" "${RUNAWAY_SNAPSHOT}" "${SNAPSHOT_TIME}" "${RUNAWAY_NOTE}" << 'PYTHON_EOF'
+python3 -I - "${TEMP_FILE}" "${OUTPUT_FILE}" "slurm" "${SLURM_VERSION}" "${RUNAWAY_SNAPSHOT}" "${SNAPSHOT_TIME}" "${RUNAWAY_NOTE}" << 'PYTHON_EOF'
 import csv
 import os
 import re

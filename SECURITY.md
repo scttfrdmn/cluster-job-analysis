@@ -173,6 +173,8 @@ Temporary files are created with secure permissions (0600) using `mktemp`. This 
 **Security Level**: Good ✓
 
 - Uses `set -euo pipefail` for error handling
+- Runs all embedded Python with `python3 -I` (isolated mode), so modules in the
+  working directory, `PYTHONPATH` and the user site directory are never imported
 - Temporary files with secure permissions
 - No eval or dangerous operations
 - Proper variable quoting
@@ -280,6 +282,15 @@ When modifying code:
 ---
 
 ## Security Updates
+
+### 2026-12-15 (v1.4.1)
+- Fixed: embedded Python ran as `python3 -`, which puts the current directory
+  first on `sys.path`. A `csv.py` (or any other imported module name) in the
+  directory where an exporter or the anonymizer ran was imported in place of the
+  standard library and ran with the caller's privileges, which is root when the
+  script runs under `sudo`. All blocks now run with `python3 -I`. Two security
+  tests cover it: a run from a directory of planted modules, and a check that no
+  script runs embedded Python without `-I` (#41)
 
 ### 2026-02-12
 - Initial security audit completed

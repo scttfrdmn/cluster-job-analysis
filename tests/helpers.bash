@@ -19,7 +19,7 @@ run_python_block() {
     py_tmp=$(mktemp /tmp/bats_parser_XXXXXX.py)
 
     awk -v target="$block_num" '
-        /^python3 - / { count++; if (count == target) { found=1; next } }
+        /^[ \t]*python3 (-I )?- .*<</ { count++; if (count == target) { found=1; next } }
         found && /^PYTHON_EOF/ { exit }
         found { print }
     ' "$REPO_ROOT/$script" > "$py_tmp"
@@ -40,8 +40,8 @@ run_python_parser() {
     local py_tmp
     py_tmp=$(mktemp /tmp/bats_parser_XXXXXX.py)
 
-    # Extract the Python block (everything between the first python3 - ... << 'PYTHON_EOF' and PYTHON_EOF)
-    awk '/^python3 - /{found=1; next} found && /^PYTHON_EOF/{exit} found{print}' "$REPO_ROOT/$script" > "$py_tmp"
+    # Extract the Python block (everything between the first python3 -I - ... << 'PYTHON_EOF' and PYTHON_EOF)
+    awk '/^[ \t]*python3 (-I )?- .*<</{found=1; next} found && /^PYTHON_EOF/{exit} found{print}' "$REPO_ROOT/$script" > "$py_tmp"
 
     python3 "$py_tmp" "$@"
     local rc=$?

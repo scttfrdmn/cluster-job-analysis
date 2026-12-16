@@ -103,7 +103,7 @@ echo ""
 echo "Parsing LSF output into standardized CSV format..."
 
 # Parse bhist output into CSV
-python3 - "${TEMP_FILE}" "${BACCT_FILE}" "${OUTPUT_FILE}" "${HAVE_BACCT}" "lsf" "${LSF_VERSION}" << 'PYTHON_EOF'
+python3 -I - "${TEMP_FILE}" "${BACCT_FILE}" "${OUTPUT_FILE}" "${HAVE_BACCT}" "lsf" "${LSF_VERSION}" << 'PYTHON_EOF'
 import csv
 import os
 import re

@@ -42,7 +42,7 @@ echo "Parsing accounting data into CSV format..."
 UGE_VERSION=$(qconf -help 2>&1 | grep -oE '[0-9]+\.[0-9]+[^ ]*' | head -1 || echo "unknown")
 
 # Parse qacct output into CSV
-python3 - "${TEMP_FILE}" "${OUTPUT_FILE}" "uge" "${UGE_VERSION}" << 'PYTHON_EOF'
+python3 -I - "${TEMP_FILE}" "${OUTPUT_FILE}" "uge" "${UGE_VERSION}" << 'PYTHON_EOF'
 import csv
 import re
 import sys

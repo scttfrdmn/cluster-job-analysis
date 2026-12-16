@@ -63,7 +63,7 @@ echo ""
 echo "Parsing qhost output into CSV format..."
 
 # Parse qhost output into CSV
-python3 - "${USE_XML}" "${TEMP_XML}" "${TEMP_TEXT}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
+python3 -I - "${USE_XML}" "${TEMP_XML}" "${TEMP_TEXT}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
 import csv
 import re
 import sys
@@ -250,7 +250,7 @@ echo "UGE/SGE CLUSTER CONFIGURATION SUMMARY"
 echo "================================================================"
 
 # Calculate summary statistics
-python3 - "${OUTPUT_FILE}" << 'PYTHON_EOF'
+python3 -I - "${OUTPUT_FILE}" << 'PYTHON_EOF'
 import csv
 import sys
 

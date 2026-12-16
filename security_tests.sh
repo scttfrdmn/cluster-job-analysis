@@ -213,6 +213,34 @@ test_result "Valid input - anonymization" \
 rm -f /tmp/test_out.csv /tmp/test_map.txt /tmp/out.csv /tmp/map.txt
 
 echo ""
+echo -e "${BLUE}Category 6: Python Module Hijacking Tests${NC}"
+echo "Testing that embedded Python never imports from the working directory..."
+echo ""
+
+# Python reading its program from stdin (python3 - << 'PYTHON_EOF') puts the
+# current directory first on sys.path, so a planted csv.py would run with the
+# privileges of whoever runs the script. Every block must use python3 -I.
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HIJACK_DIR=$(mktemp -d)
+for module in csv json re hashlib hmac secrets tempfile random itertools; do
+    printf 'open(%s, "w").close()\nraise SystemExit("planted %s.py was imported")\n' \
+        "'${HIJACK_DIR}/HIJACKED'" "${module}" > "${HIJACK_DIR}/${module}.py"
+done
+printf 'user,account,job_id\nalice,lab1,1\n' > "${HIJACK_DIR}/in.csv"
+
+# Test 6.1: a real run from a directory holding planted modules
+test_result "Module hijack - planted modules in the working directory are not imported" \
+    "(cd '${HIJACK_DIR}' && '${REPO_DIR}/anonymize_cluster_data.sh' in.csv out.csv map.txt) && [[ ! -e '${HIJACK_DIR}/HIJACKED' ]]" \
+    0
+
+# Test 6.2: no script runs embedded Python without -I
+test_result "Module hijack - every embedded python3 runs isolated (-I)" \
+    "! grep -nE '^[[:space:]]*python3[[:space:]]+(-[[:space:]]|<<)' '${REPO_DIR}'/*.sh" \
+    0
+
+rm -rf "${HIJACK_DIR}"
+
+echo ""
 echo "================================================================"
 echo "SECURITY TEST RESULTS"
 echo "================================================================"

@@ -53,7 +53,7 @@ if [[ ! -d "${ACCT_DIR}" ]]; then
 fi
 
 # Parse accounting logs
-python3 - "${ACCT_DIR}" "${START_DATE}" "${END_DATE}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
+python3 -I - "${ACCT_DIR}" "${START_DATE}" "${END_DATE}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
 import csv
 import os
 import re

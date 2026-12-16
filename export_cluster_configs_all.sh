@@ -44,7 +44,7 @@ if command -v qhost &> /dev/null; then
     qhost -F -xml > "${OUTPUT_DIR}/uge_hosts.xml"
 
     # Parse XML to CSV
-    python3 << 'PYTHON_EOF'
+    python3 -I - "${OUTPUT_DIR}/uge_hosts.xml" "${OUTPUT_DIR}/uge_config.csv" << 'PYTHON_EOF'
 import csv
 import sys
 import xml.etree.ElementTree as ET
@@ -78,8 +78,6 @@ with open(sys.argv[2], 'w', newline='') as f:
 
 print(f"Exported {len(hosts)} hosts", file=sys.stderr)
 PYTHON_EOF
-
-    python3 - "${OUTPUT_DIR}/uge_hosts.xml" "${OUTPUT_DIR}/uge_config.csv"
     echo "  Exported: ${OUTPUT_DIR}/uge_config.csv"
 fi
 
@@ -94,7 +92,7 @@ if command -v pbsnodes &> /dev/null; then
     pbsnodes -a > "${OUTPUT_DIR}/pbs_nodes.txt"
 
     # Parse pbsnodes output to CSV
-    python3 << 'PYTHON_EOF'
+    python3 -I - "${OUTPUT_DIR}/pbs_nodes.txt" "${OUTPUT_DIR}/pbs_config.csv" << 'PYTHON_EOF'
 import csv
 import sys
 
@@ -102,11 +100,13 @@ nodes = []
 current_node = {}
 
 with open(sys.argv[1]) as f:
-    for line in f:
-        line = line.strip()
+    for raw in f:
+        line = raw.strip()
+        if not line:
+            continue
 
-        # New node
-        if not line.startswith(' ') and line:
+        # A node name starts in column 1; its attributes are indented
+        if not raw[0].isspace():
             if current_node:
                 nodes.append(current_node)
             current_node = {'hostname': line}
@@ -139,8 +139,6 @@ with open(sys.argv[2], 'w', newline='') as f:
 
 print(f"Exported {len(nodes)} nodes", file=sys.stderr)
 PYTHON_EOF
-
-    python3 - "${OUTPUT_DIR}/pbs_nodes.txt" "${OUTPUT_DIR}/pbs_config.csv"
     echo "  Exported: ${OUTPUT_DIR}/pbs_config.csv"
 fi
 
@@ -160,25 +158,41 @@ if command -v bhosts &> /dev/null; then
     fi
 
     # Parse bhosts output
-    python3 << 'PYTHON_EOF'
+    python3 -I - "${OUTPUT_DIR}/lsf_hosts.txt" "${OUTPUT_DIR}/lsf_config.csv" "${OUTPUT_DIR}/lsf_lshosts.txt" << 'PYTHON_EOF'
 import csv
+import os
 import sys
 
+
+def read_table(path):
+    """Read whitespace-separated bhosts/lshosts output into dicts by header name."""
+    rows = []
+    with open(path) as f:
+        header = f.readline().split()
+        for line in f:
+            parts = line.split()
+            if parts:
+                rows.append(dict(zip(header, parts)))
+    return rows
+
+
+# CPU counts come from lshosts. bhosts' MAX is the job slot limit, not a CPU
+# count, so it goes in max_jobs.
+ncpus = {}
+if len(sys.argv) > 3 and os.path.exists(sys.argv[3]):
+    for row in read_table(sys.argv[3]):
+        ncpus[row.get('HOST_NAME', '')] = row.get('ncpus', '')
+
 hosts = []
-
-with open(sys.argv[1]) as f:
-    # Skip header line
-    header = f.readline()
-
-    for line in f:
-        parts = line.split()
-        if len(parts) >= 4:
-            hosts.append({
-                'hostname': parts[0],
-                'status': parts[1],
-                'cpus': parts[3] if len(parts) > 3 else '',
-                'max_jobs': parts[4] if len(parts) > 4 else '',
-            })
+for row in read_table(sys.argv[1]):
+    name = row.get('HOST_NAME', '')
+    max_jobs = row.get('MAX', '')
+    hosts.append({
+        'hostname': name,
+        'status': row.get('STATUS', ''),
+        'cpus': ncpus.get(name, ''),
+        'max_jobs': '' if max_jobs == '-' else max_jobs,
+    })
 
 # Write CSV
 with open(sys.argv[2], 'w', newline='') as f:
@@ -189,8 +203,6 @@ with open(sys.argv[2], 'w', newline='') as f:
 
 print(f"Exported {len(hosts)} hosts", file=sys.stderr)
 PYTHON_EOF
-
-    python3 - "${OUTPUT_DIR}/lsf_hosts.txt" "${OUTPUT_DIR}/lsf_config.csv"
     echo "  Exported: ${OUTPUT_DIR}/lsf_config.csv"
 fi
 

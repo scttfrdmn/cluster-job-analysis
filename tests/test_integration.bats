@@ -337,6 +337,64 @@ PYEOF
 }
 
 # ---------------------------------------------------------------------------
+# export_cluster_configs_all.sh (#42)
+# ---------------------------------------------------------------------------
+
+# mock_command <name> <fixture>: a mock that prints the fixture
+mock_command() {
+    local mock_dir="$TEST_DIR/mock_bin"
+    mkdir -p "$mock_dir"
+    printf '#!/bin/bash\ncat "%s"\n' "$2" > "$mock_dir/$1"
+    chmod +x "$mock_dir/$1"
+}
+
+run_bundle() {
+    PATH="$TEST_DIR/mock_bin:$PATH" run bash "$REPO_ROOT/export_cluster_configs_all.sh" < /dev/null
+    bundle_dir=$(ls -d "$TEST_DIR"/cluster_configs_* 2>/dev/null | head -1)
+}
+
+@test "cluster configs bundle: UGE hosts parsed from qhost XML" {
+    mock_command qhost "$FIXTURES/uge/qhost_F.xml"
+    run_bundle
+    [ "$status" -eq 0 ]
+    assert_csv_rows "$bundle_dir/uge_config.csv" 2
+    assert_csv_field "$bundle_dir/uge_config.csv" 1 hostname gpu-node01.cluster.example.edu
+    assert_csv_field "$bundle_dir/uge_config.csv" 1 num_proc 32
+    assert_csv_field "$bundle_dir/uge_config.csv" 2 mem_total 503.5G
+}
+
+@test "cluster configs bundle: PBS nodes parsed from pbsnodes, one row per node" {
+    mock_command pbsnodes "$FIXTURES/pbs/pbsnodes.txt"
+    run_bundle
+    [ "$status" -eq 0 ]
+    assert_csv_rows "$bundle_dir/pbs_config.csv" 5
+    assert_csv_field "$bundle_dir/pbs_config.csv" 1 hostname gpu-node01
+    assert_csv_field "$bundle_dir/pbs_config.csv" 1 cpus 32
+    assert_csv_field "$bundle_dir/pbs_config.csv" 1 memory 262144mb
+    assert_csv_field "$bundle_dir/pbs_config.csv" 2 state free
+}
+
+@test "cluster configs bundle: LSF CPUs from lshosts, job slots from bhosts MAX" {
+    mock_command bhosts "$FIXTURES/lsf/bhosts_w.txt"
+    mock_command lshosts "$FIXTURES/lsf/lshosts_w.txt"
+    run_bundle
+    [ "$status" -eq 0 ]
+    assert_csv_field "$bundle_dir/lsf_config.csv" 1 hostname gpu-node01
+    assert_csv_field "$bundle_dir/lsf_config.csv" 1 status ok
+    assert_csv_field "$bundle_dir/lsf_config.csv" 1 cpus 32
+    assert_csv_field "$bundle_dir/lsf_config.csv" 1 max_jobs 32
+    assert_csv_field "$bundle_dir/lsf_config.csv" 4 cpus 64   # bigmem01
+}
+
+@test "cluster configs bundle: LSF without lshosts leaves cpus blank" {
+    mock_command bhosts "$FIXTURES/lsf/bhosts_w.txt"
+    run_bundle
+    [ "$status" -eq 0 ]
+    assert_csv_field "$bundle_dir/lsf_config.csv" 1 cpus ""
+    assert_csv_field "$bundle_dir/lsf_config.csv" 1 max_jobs 32
+}
+
+# ---------------------------------------------------------------------------
 # Anonymization: end-to-end with SLURM output
 # ---------------------------------------------------------------------------
 

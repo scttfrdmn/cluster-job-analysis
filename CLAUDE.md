@@ -89,7 +89,7 @@ gh project view 24 --owner scttfrdmn
 
 4. **Testing** (`test_exports.sh`, `security_tests.sh`)
    - 9 core tests (Python, Bash, syntax, anonymization, permissions)
-   - 18 security fuzzing tests (injection attacks)
+   - 20 security fuzzing tests (injection attacks, module hijacking)
    - All must pass before deployment
 
 ## Security Standards
@@ -103,7 +103,7 @@ gh project view 24 --owner scttfrdmn
 - ✅ Sensitive files MUST have 600 permissions
 - ✅ NO command injection vulnerabilities
 - ✅ NO path traversal vulnerabilities
-- ✅ Security tests MUST pass (18/18)
+- ✅ Security tests MUST pass (20/20)
 
 ### Security Scanning
 
@@ -153,7 +153,7 @@ When adding new code:
 
 All changes must pass:
 - ✅ `./test_exports.sh` - 9 core tests
-- ✅ `./security_tests.sh` - 18 security tests
+- ✅ `./security_tests.sh` - 20 security tests
 - ✅ `./lint_python.sh` - Python linting (if ruff installed)
 - ✅ `./run_bandit.sh` - Python security scan (if bandit installed)
 - ✅ `./run_shellcheck.sh` - Bash linting (if shellcheck installed)
@@ -188,7 +188,7 @@ See `.github/workflows/security.yml`.
 
 ### Python
 
-- Embedded in bash heredocs: `python3 - <<'PYTHON_EOF'`
+- Embedded in bash heredocs: `python3 -I - "$arg" << 'PYTHON_EOF'` (always `-I`, so the current directory is never on `sys.path`)
 - Follow PEP 8 (enforced by ruff)
 - Use standard library only (no external dependencies)
 - Handle errors gracefully

@@ -58,7 +58,7 @@ echo ""
 echo "Parsing LSF host data into CSV format..."
 
 # Parse LSF output into CSV
-python3 - "${TEMP_BHOSTS}" "${TEMP_LSHOSTS}" "${TEMP_BHOSTS_DETAIL}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
+python3 -I - "${TEMP_BHOSTS}" "${TEMP_LSHOSTS}" "${TEMP_BHOSTS_DETAIL}" "${OUTPUT_FILE}" << 'PYTHON_EOF'
 import csv
 import re
 import sys
@@ -224,7 +224,7 @@ echo "LSF CLUSTER CONFIGURATION SUMMARY"
 echo "================================================================"
 
 # Calculate summary statistics
-python3 - "${OUTPUT_FILE}" << 'PYTHON_EOF'
+python3 -I - "${OUTPUT_FILE}" << 'PYTHON_EOF'
 import csv
 import sys
 

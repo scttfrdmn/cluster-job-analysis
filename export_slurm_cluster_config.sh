@@ -33,7 +33,7 @@ echo "Cluster configuration exported!"
 echo ""
 
 # Calculate summary statistics
-python3 - "${OUTPUT_FILE}" << 'PYTHON_EOF'
+python3 -I - "${OUTPUT_FILE}" << 'PYTHON_EOF'
 import csv
 import sys
 
