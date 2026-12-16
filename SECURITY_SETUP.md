@@ -206,14 +206,13 @@ All optional tools are skipped automatically if not installed.
 
 This is good! It means no security issues were found.
 
-### ShellCheck "style" warnings
+### ShellCheck "style" notes
 
-Style warnings (SC2250, SC2292) are recommendations, not security issues. They suggest:
-- Using `${var}` instead of `$var`
-- Using `[[ ]]` instead of `[ ]` for tests
-- Declaring variables separately from assignment
-
-These are optional improvements and don't affect security.
+`run_shellcheck.sh` fails on style notes too (for example SC2250, braces around
+variables, and SC2155, declare and assign separately), so the scripts stay
+consistent. Fix the line; if the code is right as it is, disable the check on
+that line with a `# shellcheck disable=SCxxxx` directive and a comment saying
+why. Checks disabled everywhere are in `.shellcheckrc`, each with its reason.
 
 ### Snyk "SNYK_TOKEN not set"
 

@@ -97,7 +97,7 @@ sacct -a \
   --parsable2 \
   > "${TEMP_FILE}"
 
-if [[ "${VERBOSE:-0}" = "1" ]]; then
+if [[ "${VERBOSE:-0}" == "1" ]]; then
     echo "================================================================" >&2
     echo "VERBOSE: Raw sacct output (first 5 lines):" >&2
     head -5 "${TEMP_FILE}" >&2

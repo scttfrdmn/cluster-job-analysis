@@ -189,8 +189,10 @@ See `.github/workflows/security.yml`.
 - Source `lib/common.sh` (it loads `validation.sh` and `security_logging.sh`)
 - Validate all input before use
 - Log security events
-- Use `${var}` not `$var` (SC2250 - recommended, not required)
-- Use `[[ ]]` not `[ ]` (SC2292 - recommended, not required)
+- Use `${var}` not `$var` (SC2250)
+- Use `[[ ]]` not `[ ]` (SC2292)
+- `./run_shellcheck.sh` must pass: every finding fails it, style notes
+  included. Disable a check on one line only with a directive and a reason
 - Add descriptive comments for complex logic
 - Keep functions focused and small
 

@@ -13,6 +13,7 @@ setup() {
 }
 
 teardown() {
+    cd "$BATS_TEST_DIRNAME" || return
     rm -rf "$TEST_DIR"
 }
 

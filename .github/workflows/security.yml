@@ -39,7 +39,7 @@ jobs:
     - name: Run ShellCheck (Bash Security Linter)
       run: |
         ./run_shellcheck.sh
-      continue-on-error: true  # Allow warnings
+      continue-on-error: false
 
     - name: Run Ruff (Python Linter)
       run: |

@@ -75,7 +75,7 @@ if ! sje_lsf_bhist "${START_DATE}" "${END_DATE}" "${TEMP_FILE}" "${LSF_ERR}" -u 
         || sje_die "bhist query failed" "$(head -20 "${LSF_ERR}")"
 fi
 
-if [[ "${VERBOSE:-0}" = "1" ]]; then
+if [[ "${VERBOSE:-0}" == "1" ]]; then
     echo "================================================================" >&2
     echo "VERBOSE: Raw bhist output (first 20 lines):" >&2
     head -20 "${TEMP_FILE}" >&2
@@ -85,7 +85,7 @@ fi
 
 # If bacct is available, also query it: it fills in what bhist left blank and
 # adds jobs whose events have rotated out of lsb.events
-if [[ "${HAVE_BACCT}" = true ]]; then
+if [[ "${HAVE_BACCT}" == true ]]; then
     echo "Running bacct query for resource usage..."
     # bacct -C reads lsb.acct and the archived lsb.acct.N files; -u all
     # covers every user, not only the caller.

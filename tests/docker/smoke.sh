@@ -83,9 +83,9 @@ anonymize() {
     echo "  ok: anon_${csv}"
 }
 
-# su <csv glob>: su_report.sh on the export gives SUs for at least one job
+# check_su <csv glob>: su_report.sh on the export gives SUs for at least one job
 # and a summary by user
-su() {
+check_su() {
     local csv
     csv=$(compgen -G "$1" | grep -v '_su' | head -1 || true)
     [[ -n "${csv}" ]] || return 0
@@ -131,6 +131,10 @@ check_jsonl() {
     echo "  ok: ${out} ($(wc -l < "${out}" | tr -d ' ') records), ${state}"
 }
 
+# Each scheduler runs in a subshell, so its cd and PATH stay there. Its
+# FAILURES count is its own (SC2030/SC2031): it leaves as the exit status and
+# is added to the total.
+# shellcheck disable=SC2030,SC2031
 smoke() {
     local scheduler="$1"
     local work
@@ -145,13 +149,13 @@ smoke() {
                 run_exporter export_with_users.sh 2024-01-15 2024-01-15 && check_csv 'slurm_jobs_with_users_*.csv'
                 run_exporter export_slurm_cluster_config.sh && check_csv 'slurm_cluster_config_*.csv'
                 anonymize 'slurm_jobs_with_users_*.csv'
-                su 'slurm_jobs_with_users_*.csv'
+                check_su 'slurm_jobs_with_users_*.csv'
                 run_exporter export_with_users.sh --incremental --format jsonl 2024-01-15 2024-01-15 \
                     && check_jsonl export_with_users.sh 'slurm_jobs_with_users_*.jsonl'
                 ;;
             lsf)
                 run_exporter export_lsf_comprehensive.sh 2024/01/15 2024/01/15 && check_csv 'lsf_jobs_with_users_*.csv'
-                su 'lsf_jobs_with_users_*.csv'
+                check_su 'lsf_jobs_with_users_*.csv'
                 rm -f lsf_jobs_with_users_*
                 run_exporter export_lsf_data.sh 2024/01/15 2024/01/15 && check_csv 'lsf_jobs_with_users_*.csv'
                 run_exporter export_lsf_cluster_config.sh && check_csv 'lsf_cluster_config_*.csv'
@@ -162,7 +166,7 @@ smoke() {
             pbs)
                 export PBS_ACCT_DIR="${FIXTURES}/pbs"
                 run_exporter export_pbs_comprehensive.sh 20240115 20240115 && check_csv 'pbs_jobs_with_users_*.csv'
-                su 'pbs_jobs_with_users_*.csv'
+                check_su 'pbs_jobs_with_users_*.csv'
                 rm -f pbs_jobs_with_users_*
                 run_exporter export_pbs_data.sh 20240115 20240115 && check_csv 'pbs_jobs_*.csv'
                 run_exporter export_pbs_cluster_config.sh && check_csv 'pbs_cluster_config_*.csv'
@@ -172,7 +176,7 @@ smoke() {
                 ;;
             uge)
                 run_exporter export_uge_comprehensive.sh 01/15/2024 01/15/2024 && check_csv 'uge_jobs_with_users_*.csv'
-                su 'uge_jobs_with_users_*.csv'
+                check_su 'uge_jobs_with_users_*.csv'
                 rm -f uge_jobs_with_users_*
                 run_exporter export_uge_data.sh 01/15/2024 01/15/2024 && check_csv 'uge_jobs_*.csv'
                 run_exporter export_uge_cluster_config.sh && check_csv 'uge_cluster_config_*.csv'
@@ -183,10 +187,11 @@ smoke() {
             htcondor)
                 run_exporter export_htcondor_data.sh 30 && check_csv 'htcondor_jobs_with_users_*.csv'
                 anonymize 'htcondor_jobs_with_users_*.csv'
-                su 'htcondor_jobs_with_users_*.csv'
+                check_su 'htcondor_jobs_with_users_*.csv'
                 run_exporter export_htcondor_data.sh --incremental --format jsonl 30 \
                     && check_jsonl export_htcondor_data.sh 'htcondor_jobs_with_users_*.jsonl'
                 ;;
+            *) fail "unknown scheduler ${scheduler}" ;;
         esac
         exit "${FAILURES}"
     ) || FAILURES=$((FAILURES + $?))

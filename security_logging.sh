@@ -25,9 +25,10 @@ log_security_event() {
 
     init_security_log
 
-    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
-    local user=$(whoami)
-    local script=$(basename "${0}")
+    local timestamp user script
+    timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+    user=$(whoami)
+    script=$(basename "${0}")
     local pid=$$
 
     # Format: [timestamp] [user] [script:pid] [LEVEL] message

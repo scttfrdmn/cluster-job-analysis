@@ -35,7 +35,7 @@ echo ""
 EMBEDDED=$(grep -lE '^[[:space:]]*python3[^#]*<<' ./*.sh lib/*.sh 2>/dev/null || true)
 if [[ -n "${EMBEDDED}" ]]; then
     echo "ERROR: these scripts embed Python; move it to lib/sjexport:" >&2
-    echo "${EMBEDDED}" | sed 's/^/  /' >&2
+    while IFS= read -r line; do echo "  ${line}"; done <<< "${EMBEDDED}" >&2
     exit 1
 fi
 

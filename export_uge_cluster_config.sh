@@ -34,11 +34,11 @@ fi
 GE_VARIANT="unknown"
 if command -v qconf &> /dev/null; then
     VERSION_OUTPUT=$(qconf -help 2>&1 || qconf -sobjl 2>&1 || echo "")
-    if echo "${VERSION_OUTPUT}" | grep -qi "univa"; then
+    if grep -qi "univa" <<< "${VERSION_OUTPUT}"; then
         GE_VARIANT="Univa Grid Engine (UGE)"
-    elif echo "${VERSION_OUTPUT}" | grep -qi "open grid"; then
+    elif grep -qi "open grid" <<< "${VERSION_OUTPUT}"; then
         GE_VARIANT="Open Grid Engine (OGE)"
-    elif echo "${VERSION_OUTPUT}" | grep -qi "sun grid"; then
+    elif grep -qi "sun grid" <<< "${VERSION_OUTPUT}"; then
         GE_VARIANT="Sun Grid Engine (SGE)"
     else
         GE_VARIANT="Grid Engine"

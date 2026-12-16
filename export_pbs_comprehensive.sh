@@ -43,11 +43,11 @@ PBS_VARIANT="unknown"
 if command -v qstat &> /dev/null; then
     # Check version string to determine variant
     VERSION_OUTPUT=$(qstat --version 2>&1 || qstat -B 2>&1 || echo "")
-    if echo "${VERSION_OUTPUT}" | grep -qi "pbs pro"; then
+    if grep -qi "pbs pro" <<< "${VERSION_OUTPUT}"; then
         PBS_VARIANT="PBS Pro"
-    elif echo "${VERSION_OUTPUT}" | grep -qi "torque"; then
+    elif grep -qi "torque" <<< "${VERSION_OUTPUT}"; then
         PBS_VARIANT="Torque"
-    elif echo "${VERSION_OUTPUT}" | grep -qi "openpbs"; then
+    elif grep -qi "openpbs" <<< "${VERSION_OUTPUT}"; then
         PBS_VARIANT="OpenPBS"
     else
         PBS_VARIANT="PBS"
@@ -142,7 +142,7 @@ if [[ ${#ACCT_FILES[@]} -eq 0 ]]; then
     # Show directory listing only in verbose mode (avoid information disclosure)
     if [[ "${VERBOSE:-0}" == "1" ]]; then
         echo "Available files in ${ACCT_DIR}:"
-        ls -1 "${ACCT_DIR}" | head -20
+        find "${ACCT_DIR}" -mindepth 1 -maxdepth 1 -exec basename {} \; | sort | head -20
     else
         echo "Set VERBOSE=1 to see available files"
         echo "Example: VERBOSE=1 ./export_pbs_comprehensive.sh"
@@ -201,7 +201,7 @@ fi
 
 echo "✓ All accounting files validated"
 
-if [[ "${VERBOSE:-0}" = "1" ]]; then
+if [[ "${VERBOSE:-0}" == "1" ]]; then
     echo "================================================================" >&2
     echo "VERBOSE: Accounting files to be parsed:" >&2
     for f in "${ACCT_FILES[@]}"; do echo "  ${f} ($(wc -l < "${f}") lines)" >&2; done

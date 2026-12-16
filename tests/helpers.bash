@@ -1,11 +1,11 @@
 # Shared helpers for all bats test files
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-FIXTURES="$REPO_ROOT/tests/fixtures"
+FIXTURES="${REPO_ROOT}/tests/fixtures"
 
 # Source the script under test from the repo root
 load_validation() {
-    source "$REPO_ROOT/validation.sh"
+    source "${REPO_ROOT}/validation.sh"
 }
 
 # Module in lib/sjexport that replaced the Nth embedded Python block of a script.
@@ -40,7 +40,7 @@ sje_module_for() {
 # place of real scheduler output.
 # Usage: run_module <module> [args...]
 run_module() {
-    python3 -I -B "$REPO_ROOT/lib/sje.py" "$@"
+    python3 -I -B "${REPO_ROOT}/lib/sje.py" "$@"
 }
 
 # Run the module behind a script's Nth Python step (the scripts used to embed
@@ -51,18 +51,18 @@ run_python_block() {
     local block_num="${2:-1}"
     shift 2
     local module
-    if ! module=$(sje_module_for "$script" "$block_num"); then
-        echo "No module for $script block $block_num" >&2
+    if ! module=$(sje_module_for "${script}" "${block_num}"); then
+        echo "No module for ${script} block ${block_num}" >&2
         return 1
     fi
-    run_module "$module" "$@"
+    run_module "${module}" "$@"
 }
 
 # Usage: run_python_parser <script> [args...]   (the script's first step)
 run_python_parser() {
     local script="$1"
     shift
-    run_python_block "$script" 1 "$@"
+    run_python_block "${script}" 1 "$@"
 }
 
 # Assert a CSV output file has exactly N data rows (not counting header)
@@ -70,9 +70,9 @@ assert_csv_rows() {
     local file="$1"
     local expected="$2"
     local actual
-    actual=$(tail -n +2 "$file" | grep -c '.' || true)
-    if [[ "$actual" -ne "$expected" ]]; then
-        echo "Expected $expected rows in $file, got $actual" >&2
+    actual=$(tail -n +2 "${file}" | grep -c '.' || true)
+    if [[ "${actual}" -ne "${expected}" ]]; then
+        echo "Expected ${expected} rows in ${file}, got ${actual}" >&2
         return 1
     fi
 }
@@ -86,7 +86,7 @@ assert_csv_field() {
     local expected="$4"
 
     local actual
-    actual=$(python3 - "$file" "$row" "$col_name" << 'PYEOF'
+    actual=$(python3 - "${file}" "${row}" "${col_name}" << 'PYEOF'
 import csv, sys
 path, row, col = sys.argv[1], int(sys.argv[2]), sys.argv[3]
 with open(path) as f:
@@ -102,12 +102,12 @@ print(rows[row - 1].get(col, ""), end="")
 PYEOF
 )
     local rc=$?
-    if [[ $rc -ne 0 ]]; then
+    if [[ ${rc} -ne 0 ]]; then
         echo "${actual}" >&2
         return 1
     fi
-    if [[ "$actual" != "$expected" ]]; then
-        echo "Row $row, col '$col_name': expected '$expected', got '$actual'" >&2
+    if [[ "${actual}" != "${expected}" ]]; then
+        echo "Row ${row}, col '${col_name}': expected '${expected}', got '${actual}'" >&2
         return 1
     fi
 }
@@ -122,11 +122,11 @@ PYEOF
 # Real qacct takes -b/-e as [[CC]YY]MMDDhhmm[.SS] and prints per-job records
 # only with -j; without it, a usage summary.
 install_mock_qacct() {
-    local dir="$1" fixture="${2:-$FIXTURES/uge/qacct.txt}"
-    mkdir -p "$dir"
-    cat > "$dir/qacct" <<MOCK
+    local dir="$1" fixture="${2:-${FIXTURES}/uge/qacct.txt}"
+    mkdir -p "${dir}"
+    cat > "${dir}/qacct" <<MOCK
 #!/bin/bash
-echo "\$*" >> "$dir/qacct.args"
+echo "\$*" >> "${dir}/qacct.args"
 per_job=0
 while [[ \$# -gt 0 ]]; do
     case "\$1" in
@@ -144,9 +144,9 @@ if [[ \$per_job -eq 0 ]]; then
     printf 'Total System Usage\n    WALLCLOCK         UTIME         STIME           CPU             MEMORY                 IO                IOW\n'
     exit 0
 fi
-cat "$fixture"
+cat "${fixture}"
 MOCK
-    chmod +x "$dir/qacct"
+    chmod +x "${dir}/qacct"
 }
 
 # install_mock_bhist <dir> [fixture]
@@ -154,12 +154,12 @@ MOCK
 # covers every user and every event log file. Without -u all it prints nothing
 # (the caller has no jobs); without -n 0 it prints nothing (rotated logs).
 install_mock_bhist() {
-    local dir="$1" fixture="${2:-$FIXTURES/lsf/bhist_l.txt}"
-    mkdir -p "$dir"
-    cat > "$dir/bhist" <<MOCK
+    local dir="$1" fixture="${2:-${FIXTURES}/lsf/bhist_l.txt}"
+    mkdir -p "${dir}"
+    cat > "${dir}/bhist" <<MOCK
 #!/bin/bash
-echo "\$*" >> "$dir/bhist.args"
-echo "LSB_DISPLAY_YEAR=\${LSB_DISPLAY_YEAR:-}" >> "$dir/bhist.env"
+echo "\$*" >> "${dir}/bhist.args"
+echo "LSB_DISPLAY_YEAR=\${LSB_DISPLAY_YEAR:-}" >> "${dir}/bhist.env"
 all_users=0 all_logs=0
 while [[ \$# -gt 0 ]]; do
     case "\$1" in
@@ -171,8 +171,8 @@ while [[ \$# -gt 0 ]]; do
     esac
 done
 if [[ \$all_users -eq 1 && \$all_logs -eq 1 ]]; then
-    cat "$fixture"
+    cat "${fixture}"
 fi
 MOCK
-    chmod +x "$dir/bhist"
+    chmod +x "${dir}/bhist"
 }
