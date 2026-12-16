@@ -38,6 +38,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `analyze_*.py` and `analyze_cluster_config.sh` scripts that don't exist.
 
 ### Fixed
+- **HTCondor: `account` and `group` were blank for jobs with only
+  `AcctGroup`.** condor_history prints `undefined` for a missing
+  `AccountingGroup`, which stopped the fallback to `AcctGroup`. `group` is now
+  `AcctGroup` (subgroups included, such as `group_physics.theory`), else
+  `AccountingGroup` without its user part; it used to keep only the part
+  before the first dot. `cpu_time_used` of a restarted job with no system CPU
+  time counted only its last run. Lines whose first or last value is empty
+  were dropped (#57).
 - **LSF: the job exporters didn't read real `bhist -l` output.** They looked
   for `Key: value` lines (`Submitted Time:`, `Exit Code:`, `Execution Hosts:`)
   that bhist doesn't print, so on a cluster only `job_id`, `user`, `job_name`

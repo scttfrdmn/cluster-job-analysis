@@ -34,10 +34,11 @@ def parse_history_line(header, line):
     """Turn one tab-separated condor_history line into {attribute: value}.
 
     Returns None for a blank line or one whose field count doesn't match
-    the header.
+    the header. Only the line ending is removed: an empty first or last
+    value leaves a tab at the edge of the line.
     """
-    line = line.strip()
-    if not line:
+    line = line.rstrip('\r\n')
+    if not line.strip():
         return None
 
     values = line.split('\t')
@@ -86,16 +87,24 @@ def job_status_name(status_code):
 
 
 def accounting_group(rec):
-    """Return (account, group) from the job's accounting group attributes."""
-    # AccountingGroup (format "group.user") is more reliable for group extraction.
-    # Fall back to AcctGroup if AccountingGroup is absent or lacks a dot.
-    acct_group = rec.get('AccountingGroup', rec.get('AcctGroup', ''))
-    group = ''
-    if acct_group and '.' in acct_group:
-        group = acct_group.split('.')[0]
-    elif rec.get('AcctGroup', '') and '.' not in rec.get('AcctGroup', ''):
-        group = rec.get('AcctGroup', '')
-    return acct_group, group
+    """Return (account, group) from the job's accounting group attributes.
+
+    HTCondor sets AcctGroup to the group ("group_physics", or
+    "group_physics.theory" for a subgroup) and AccountingGroup to the group
+    and user ("group_physics.alice"). Older submit files set only
+    AccountingGroup. The account is AccountingGroup, else AcctGroup; the group
+    is AcctGroup, else AccountingGroup without its last (user) part.
+    """
+    full = rec.get('AccountingGroup', '')
+    acct_group = rec.get('AcctGroup', '')
+    account = full or acct_group
+    if acct_group:
+        group = acct_group
+    elif '.' in full:
+        group = full.rsplit('.', 1)[0]
+    else:
+        group = ''
+    return account, group
 
 
 def remote_hostname(last_remote_host):
@@ -109,30 +118,24 @@ def remote_hostname(last_remote_host):
     return nodelist
 
 
+def cpu_seconds(rec, sys_attr, user_attr):
+    """System plus user CPU seconds from two attributes, or None if either isn't a number."""
+    try:
+        return float(rec.get(sys_attr, '')) + float(rec.get(user_attr, ''))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 def cpu_time_used(rec):
-    """Total CPU seconds (system + user) used by the job, or ''."""
-    # CPU time used - use cumulative fields to handle job restarts correctly
-    # CumulativeRemoteSysCpu/UserCpu accumulate across all executions
-    # RemoteSysCpu/UserCpu only reflect the last execution
-    cpu_time = ''
-    cum_sys = rec.get('CumulativeRemoteSysCpu', '')
-    cum_user = rec.get('CumulativeRemoteUserCpu', '')
-    if cum_sys and cum_sys not in ('undefined', '0') and cum_user and cum_user not in ('undefined',):
-        try:
-            cpu_seconds = float(cum_sys) + float(cum_user)
-            cpu_time = str(int(cpu_seconds))
-        except (TypeError, ValueError, OverflowError, OSError):
-            pass  # not a number or time: leave the field blank
-    if not cpu_time:
-        # Fall back to non-cumulative (equivalent when NumJobStarts == 1)
-        sys_cpu = rec.get('RemoteSysCpu', '0')
-        user_cpu = rec.get('RemoteUserCpu', '0')
-        try:
-            cpu_seconds = float(sys_cpu) + float(user_cpu)
-            cpu_time = str(int(cpu_seconds))
-        except (TypeError, ValueError, OverflowError, OSError):
-            pass  # not a number or time: leave the field blank
-    return cpu_time
+    """Total CPU seconds (system + user) used by the job, or ''.
+
+    CumulativeRemote*Cpu add up every run of a restarted job; Remote*Cpu
+    cover only the last. The larger is used, since a pool that doesn't keep
+    the cumulative attributes leaves them at 0.
+    """
+    totals = [t for t in (cpu_seconds(rec, 'CumulativeRemoteSysCpu', 'CumulativeRemoteUserCpu'),
+                          cpu_seconds(rec, 'RemoteSysCpu', 'RemoteUserCpu')) if t is not None]
+    return str(int(max(totals))) if totals else ''
 
 
 def walltime_used(rec):

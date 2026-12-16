@@ -35,6 +35,12 @@ class ParseHistoryLineTest(unittest.TestCase):
         self.assertEqual(parse_history_line(self.HEADER, 'eve\t\t0\n'),
                          {'Owner': 'eve', 'LastRemoteHost': '', 'ExitCode': '0'})
 
+    def test_empty_first_or_last_value(self):
+        self.assertEqual(parse_history_line(self.HEADER, '\tslot1@n1\t\n'),
+                         {'Owner': '', 'LastRemoteHost': 'slot1@n1', 'ExitCode': ''})
+        self.assertEqual(parse_history_line(self.HEADER, '\t\t0\r\n'),
+                         {'Owner': '', 'LastRemoteHost': '', 'ExitCode': '0'})
+
     def test_blank_or_wrong_length_line(self):
         for line in ('', '\n', '   \n', 'short\tline\n', 'a\tb\tc\td\n'):
             self.assertIsNone(parse_history_line(self.HEADER, line), line)
@@ -81,22 +87,28 @@ class JobStatusNameTest(unittest.TestCase):
 
 
 class AccountingGroupTest(unittest.TestCase):
-    def test_group_is_before_the_dot(self):
-        self.assertEqual(accounting_group({'AcctGroup': 'physics',
-                                           'AccountingGroup': 'physics.alice'}),
-                         ('physics.alice', 'physics'))
-        self.assertEqual(accounting_group({'AcctGroup': 'grp.sub.x', 'AccountingGroup': 'g2.u2'}),
-                         ('g2.u2', 'g2'))
-
-    def test_acct_group_without_accounting_group(self):
-        self.assertEqual(accounting_group({'AcctGroup': 'physics'}), ('physics', 'physics'))
-        self.assertEqual(accounting_group({'AcctGroup': 'physics.alice'}),
+    def test_both_attributes(self):
+        self.assertEqual(accounting_group({'AcctGroup': 'physics', 'AccountingGroup': 'physics.alice'}),
                          ('physics.alice', 'physics'))
 
-    def test_accounting_group_without_a_dot(self):
-        self.assertEqual(accounting_group({'AccountingGroup': 'physics'}), ('physics', ''))
-        self.assertEqual(accounting_group({'AcctGroup': 'physics', 'AccountingGroup': 'physics'}),
+    def test_subgroup(self):
+        self.assertEqual(accounting_group({'AcctGroup': 'physics.theory',
+                                           'AccountingGroup': 'physics.theory.alice'}),
+                         ('physics.theory.alice', 'physics.theory'))
+        self.assertEqual(accounting_group({'AccountingGroup': 'physics.theory.alice'}),
+                         ('physics.theory.alice', 'physics.theory'))
+
+    def test_acct_group_when_accounting_group_is_undefined(self):
+        # parse_history_line turns 'undefined' into ''
+        self.assertEqual(accounting_group({'AcctGroup': 'physics', 'AccountingGroup': ''}),
                          ('physics', 'physics'))
+        self.assertEqual(accounting_group({'AcctGroup': 'physics.theory', 'AccountingGroup': ''}),
+                         ('physics.theory', 'physics.theory'))
+        self.assertEqual(accounting_group({'AcctGroup': 'physics'}), ('physics', 'physics'))
+
+    def test_accounting_group_without_a_dot_has_no_user_part(self):
+        self.assertEqual(accounting_group({'AccountingGroup': 'physics', 'AcctGroup': ''}),
+                         ('physics', ''))
 
     def test_not_reported(self):
         self.assertEqual(accounting_group({}), ('', ''))
@@ -120,8 +132,13 @@ class CpuTimeUsedTest(unittest.TestCase):
                'RemoteSysCpu': '1', 'RemoteUserCpu': '1'}
         self.assertEqual(cpu_time_used(rec), '8134')
 
-    def test_falls_back_to_last_run(self):
+    def test_zero_system_time_is_a_value(self):
         rec = {'CumulativeRemoteSysCpu': '0', 'CumulativeRemoteUserCpu': '9',
+               'RemoteSysCpu': '1.5', 'RemoteUserCpu': '2.5'}
+        self.assertEqual(cpu_time_used(rec), '9')
+
+    def test_falls_back_to_last_run(self):
+        rec = {'CumulativeRemoteSysCpu': '0', 'CumulativeRemoteUserCpu': '0',
                'RemoteSysCpu': '1.5', 'RemoteUserCpu': '2.5'}
         self.assertEqual(cpu_time_used(rec), '4')
         rec = {'CumulativeRemoteSysCpu': '', 'CumulativeRemoteUserCpu': '',

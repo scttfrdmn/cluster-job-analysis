@@ -995,6 +995,17 @@ UGE_MEM_EXPECTED=(
     assert_csv_field "$TMPDIR/out.csv" 1 nodes ""
 }
 
+@test "HTCondor parser: group from AcctGroup when AccountingGroup is undefined (#57)" {
+    run_python_block export_htcondor_data.sh 1 \
+        "$FIXTURES/htcondor/condor_history_groups.txt" "$TMPDIR/out.csv" htcondor test
+    assert_csv_field "$TMPDIR/out.csv" 1 account group_physics.theory
+    assert_csv_field "$TMPDIR/out.csv" 1 group group_physics.theory
+    # A restarted job: cumulative CPU time even though its system time is 0
+    assert_csv_field "$TMPDIR/out.csv" 1 cpu_time_used 6900
+    assert_csv_field "$TMPDIR/out.csv" 2 account group_bio.genomics.lee
+    assert_csv_field "$TMPDIR/out.csv" 2 group group_bio.genomics
+}
+
 @test "No made-up values: HTCondor never writes the string 'undefined'" {
     run_python_block export_htcondor_data.sh 1 \
         "$FIXTURES/htcondor/condor_history_missing.txt" "$TMPDIR/out.csv" htcondor test
