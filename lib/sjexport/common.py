@@ -12,19 +12,85 @@ def debug_record(scheduler, job_id, record, fieldnames):
         print(f"  Empty: {', '.join(empty)}", file=sys.stderr)
 
 
+class FieldCoverage:
+    """How many records have a value in each field, counted as they are written.
+
+    Lets an exporter stream its records instead of holding them all to count.
+    """
+
+    def __init__(self, fieldnames):
+        self.fieldnames = list(fieldnames)
+        self.counts = dict.fromkeys(self.fieldnames, 0)
+        self.records = 0
+
+    def add(self, record):
+        self.records += 1
+        for f in self.fieldnames:
+            if record.get(f):
+                self.counts[f] += 1
+
+    def report(self):
+        """Print the share of records with a value in each field."""
+        n = self.records
+        if n == 0:
+            return
+        print(f"\nField coverage ({n} records):", file=sys.stderr)
+        for f in self.fieldnames:
+            if f in ('scheduler', 'scheduler_version'):
+                continue
+            count = self.counts[f]
+            pct = count * 100 // n
+            flag = ' ← empty' if count == 0 else (' ← partial' if pct < 50 else '')
+            print(f"  {f:25s} {pct:3d}%{flag}", file=sys.stderr)
+
+
 def field_coverage_summary(records, fieldnames):
     """Print the share of records with a value in each field."""
-    n = len(records)
-    if n == 0:
-        return
-    print(f"\nField coverage ({n} records):", file=sys.stderr)
-    for f in fieldnames:
-        if f in ('scheduler', 'scheduler_version'):
-            continue
-        count = sum(1 for r in records if r.get(f))
-        pct = count * 100 // n
-        flag = ' ← empty' if count == 0 else (' ← partial' if pct < 50 else '')
-        print(f"  {f:25s} {pct:3d}%{flag}", file=sys.stderr)
+    coverage = FieldCoverage(fieldnames)
+    for record in records:
+        coverage.add(record)
+    coverage.report()
+
+
+class ExportStats:
+    """Jobs, distinct users, groups, queues and PEs, and the submit date range,
+    counted as records are written."""
+
+    def __init__(self):
+        self.jobs = 0
+        self.pe_jobs = 0
+        self.distinct = {'user': set(), 'group': set(), 'queue': set(), 'pe_name': set()}
+        self.first = self.last = None
+
+    def add(self, record):
+        self.jobs += 1
+        for key, seen in self.distinct.items():
+            if record.get(key):
+                seen.add(record[key])
+        if record.get('pe_name'):
+            self.pe_jobs += 1
+        submitted = record.get('submit_time')
+        if submitted:
+            if self.first is None or submitted < self.first:
+                self.first = submitted
+            if self.last is None or submitted > self.last:
+                self.last = submitted
+
+    def report(self):
+        """Print the EXPORT STATISTICS block."""
+        print("\n" + "=" * 80, file=sys.stderr)
+        print("EXPORT STATISTICS", file=sys.stderr)
+        print("=" * 80, file=sys.stderr)
+        print(f"\nJobs exported: {self.jobs:,}", file=sys.stderr)
+        print(f"Unique users: {len(self.distinct['user']):,}", file=sys.stderr)
+        print(f"Unique groups: {len(self.distinct['group']):,}", file=sys.stderr)
+        print(f"Unique queues: {len(self.distinct['queue']):,}", file=sys.stderr)
+        if self.pe_jobs:
+            print(f"PE jobs: {self.pe_jobs:,} ({self.pe_jobs * 100 // self.jobs}%)", file=sys.stderr)
+            print(f"Unique PEs: {len(self.distinct['pe_name']):,}", file=sys.stderr)
+        if self.first is not None:
+            print(f"Date range: {self.first[:10]} to {self.last[:10]}", file=sys.stderr)
+        print(file=sys.stderr)
 
 
 def parse_xml_file(path):

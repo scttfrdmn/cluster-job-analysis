@@ -55,3 +55,19 @@ jobs:
 
     - name: Run the unit, bats, harness, security and smoke tests
       run: docker compose run --rm tests
+
+  benchmarks:
+    # Time and peak memory of every exporter, the anonymizer and su_report.sh
+    # on 100K generated jobs; fails if a step misses the targets in #3
+    name: benchmarks (100K jobs)
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Run the benchmarks
+      # shell: bash adds pipefail, so tee doesn't hide a missed target
+      shell: bash
+      run: |
+        python3 -I tests/bench/bench.py --jobs 100000 --check | tee bench.md
+        cat bench.md >> "$GITHUB_STEP_SUMMARY"

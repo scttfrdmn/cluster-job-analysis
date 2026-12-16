@@ -43,6 +43,9 @@ TARGETS=(lib standardize_cluster_config.py)
 if [[ -d tests/unit ]]; then
     TARGETS+=(tests/unit)
 fi
+if [[ -d tests/bench ]]; then
+    TARGETS+=(tests/bench)
+fi
 
 FILES=$(find "${TARGETS[@]}" -name '*.py' | wc -l | tr -d ' ')
 echo "Linting ${FILES} Python files in: ${TARGETS[*]}"

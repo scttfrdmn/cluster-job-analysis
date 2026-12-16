@@ -7,6 +7,7 @@ from sjexport.uge_jobs import (
     apply_qacct_field,
     estimate_nodes,
     fill_node_count,
+    iter_qacct_records,
     job_output_row,
     parse_qacct_date,
     parse_qacct_records,
@@ -170,6 +171,8 @@ class ParseQacctRecordsTest(unittest.TestCase):
 
     def test_empty_input(self):
         self.assertEqual(parse_qacct_records([]), [])
+        records = iter_qacct_records(iter(QACCT.splitlines(True)))
+        self.assertEqual(next(records)['job_number'], parse_qacct_records(QACCT.splitlines(True))[0]['job_number'])
         self.assertEqual(parse_qacct_records(['=' * 62 + '\n', '\n']), [])
 
     def test_fixture(self):

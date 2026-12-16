@@ -163,6 +163,11 @@ Error messages may expose file paths and directory structures. This is acceptabl
 
 Temporary files are created with secure permissions (0600) using `mktemp`. This is secure by default.
 
+The LSF exporter also keeps bacct's job records in a temporary SQLite file
+while it merges them with bhist's, so memory stays flat on large exports. It
+is created with `tempfile.mkstemp` (0600, in `TMPDIR`) and removed when the
+export ends, including when it fails.
+
 **No action needed** - current implementation is correct.
 
 ---

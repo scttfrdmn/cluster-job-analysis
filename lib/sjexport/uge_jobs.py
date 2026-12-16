@@ -5,7 +5,7 @@ import os
 import sys
 from datetime import datetime
 
-from sjexport.common import debug_record, field_coverage_summary
+from sjexport.common import ExportStats, FieldCoverage, debug_record
 from sjexport.units import qacct_mem_mb
 
 VERBOSE = os.environ.get('VERBOSE', '0') == '1'
@@ -177,7 +177,12 @@ def split_qacct_line(line):
 
 
 def parse_qacct_records(lines):
-    """Parse qacct output lines into one record dict per job with a job number.
+    """Parse qacct output lines into a list of record dicts (see iter_qacct_records)."""
+    return list(iter_qacct_records(lines))
+
+
+def iter_qacct_records(lines):
+    """Yield one record dict per job with a job number, as qacct output is read.
 
     qacct output format:
     ==============================================================
@@ -188,7 +193,6 @@ def parse_qacct_records(lines):
     ...
     ==============================================================
     """
-    records = []
     current_record = {}
     in_record = False
 
@@ -198,7 +202,7 @@ def parse_qacct_records(lines):
         # Record separator
         if line.startswith('===='):
             if current_record and 'job_number' in current_record:
-                records.append(current_record)
+                yield current_record
             current_record = {}
             in_record = True
             continue
@@ -219,8 +223,7 @@ def parse_qacct_records(lines):
 
     # Add last record
     if current_record and 'job_number' in current_record:
-        records.append(current_record)
-    return records
+        yield current_record
 
 
 def fill_node_count(rec, pe_configs):
@@ -291,56 +294,23 @@ if __name__ == '__main__':
     except Exception:
         print("No PE configurations available", file=sys.stderr)
 
-    with open(temp_file) as f:
-        records = parse_qacct_records(f)
-
-    for rec in records:
-        fill_node_count(rec, pe_configs)
-
-    print(f"Parsed {len(records)} job records from qacct", file=sys.stderr)
-
-    output_records = []
-    for rec in records:
-        row = job_output_row(rec, scheduler, scheduler_version)
-
-        if DEBUG:
-            debug_record(scheduler, row['job_id'], row, FIELDNAMES)
-
-        output_records.append(row)
-
-    field_coverage_summary(output_records, FIELDNAMES)
-
-    with open(output_file, 'w', newline='') as csvfile:
+    # Each job is written as it is read, so memory stays flat however many
+    # jobs qacct prints.
+    coverage = FieldCoverage(FIELDNAMES)
+    stats = ExportStats()
+    with open(temp_file) as f, open(output_file, 'w', newline='') as csvfile:
         writer = csv.DictWriter(csvfile, fieldnames=FIELDNAMES)
         writer.writeheader()
-        writer.writerows(output_records)
+        for rec in iter_qacct_records(f):
+            fill_node_count(rec, pe_configs)
+            row = job_output_row(rec, scheduler, scheduler_version)
+            if DEBUG:
+                debug_record(scheduler, row['job_id'], row, FIELDNAMES)
+            writer.writerow(row)
+            coverage.add(row)
+            stats.add(row)
 
-    print(f"Wrote {len(output_records)} records to {output_file}", file=sys.stderr)
-
-    # Print statistics
-    print("\n" + "="*80, file=sys.stderr)
-    print("EXPORT STATISTICS", file=sys.stderr)
-    print("="*80, file=sys.stderr)
-
-    unique_users = len({r['user'] for r in output_records if r['user']})
-    unique_groups = len({r['group'] for r in output_records if r['group']})
-    unique_queues = len({r['queue'] for r in output_records if r['queue']})
-    pe_jobs = len([r for r in output_records if r.get('pe_name')])
-    unique_pes = len({r.get('pe_name', '') for r in output_records if r.get('pe_name')})
-
-    print(f"\nJobs exported: {len(output_records):,}", file=sys.stderr)
-    print(f"Unique users: {unique_users:,}", file=sys.stderr)
-    print(f"Unique groups: {unique_groups:,}", file=sys.stderr)
-    print(f"Unique queues: {unique_queues:,}", file=sys.stderr)
-    if pe_jobs > 0:
-        print(f"PE jobs: {pe_jobs:,} ({pe_jobs*100//len(output_records)}%)", file=sys.stderr)
-        print(f"Unique PEs: {unique_pes:,}", file=sys.stderr)
-
-    # Date range
-    dates_with_jobs = [r['submit_time'] for r in output_records if r['submit_time']]
-    if dates_with_jobs:
-        min_date = min(dates_with_jobs)
-        max_date = max(dates_with_jobs)
-        print(f"Date range: {min_date[:10]} to {max_date[:10]}", file=sys.stderr)
-
-    print(file=sys.stderr)
+    print(f"Parsed {coverage.records} job records from qacct", file=sys.stderr)
+    coverage.report()
+    print(f"Wrote {coverage.records} records to {output_file}", file=sys.stderr)
+    stats.report()
