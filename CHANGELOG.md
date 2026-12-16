@@ -27,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The LSF exporter keeps bacct's records in a temporary SQLite file while it
   merges them (owner-only, removed at the end) and stays under 100 MB.
   Output is unchanged (#3).
+- **ShellCheck is enforced**: every shell script, the bats helpers and the
+  Docker mocks pass `shellcheck -x` with all optional checks on, and CI now
+  fails on any finding. `.shellcheckrc` gives the reason for each check it
+  disables. Fixes along the way: `grep -q` at the end of a pipe (a race under
+  `pipefail`), permission checks that parsed `ls -l`, and `local x=$(cmd)`
+  hiding a failure (#7).
 
 ## [1.6.0] - 2026-12-15
 

@@ -94,7 +94,7 @@ condor_history -constraint "CompletionDate > ${SINCE} && CompletionDate <= ${UNT
     CumulativeRemoteUserCpu \
     > "${TEMP_FILE}"
 
-if [[ "${VERBOSE:-0}" = "1" ]]; then
+if [[ "${VERBOSE:-0}" == "1" ]]; then
     echo "================================================================" >&2
     echo "VERBOSE: Raw condor_history output (first 5 lines):" >&2
     head -5 "${TEMP_FILE}" >&2

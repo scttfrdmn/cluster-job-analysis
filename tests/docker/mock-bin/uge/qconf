@@ -4,6 +4,8 @@
 case "${1:-}" in
     -spl) printf 'smp\nmpi\nfixed16\n' ;;
     -sp)
+        # $pe_slots and $fill_up are UGE's own rule names, not variables
+        # shellcheck disable=SC2016
         case "${2:-}" in
             smp) rule='$pe_slots' ;;
             mpi) rule='$fill_up' ;;

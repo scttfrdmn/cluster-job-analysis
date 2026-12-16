@@ -17,6 +17,11 @@ TESTS_FAILED=0
 TEMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TEMP_DIR"' EXIT
 
+# file_mode <path>: octal permissions, e.g. 600 (GNU stat, then BSD stat)
+file_mode() {
+    stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"
+}
+
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -225,10 +230,9 @@ source security_logging.sh
 init_security_log
 
 if [[ -f "${SECURITY_LOG}" ]]; then
-    # Get file permissions (portable way)
-    if ls -l "${SECURITY_LOG}" | grep -q '^-rw-------'; then
+    if [[ "$(file_mode "${SECURITY_LOG}")" == "600" ]]; then
         : # Permissions are correct (600)
-    elif ls -l "${SECURITY_LOG}" | grep -q '^-rw-r--r--'; then
+    elif [[ "$(file_mode "${SECURITY_LOG}")" == "644" ]]; then
         echo "  → Security log has weak permissions (644 instead of 600)"
         PERMISSION_ISSUES=$((PERMISSION_ISSUES + 1))
     else
@@ -241,7 +245,7 @@ fi
 TEST_MAP="${TEMP_DIR}/test_mapping.txt"
 if ./anonymize_cluster_data.sh "${TEMP_DIR}/test_input.csv" "${TEMP_DIR}/test_anon_output.csv" "${TEST_MAP}" &> /dev/null; then
     if [[ -f "${TEST_MAP}" ]]; then
-        if ls -l "${TEST_MAP}" | grep -q '^-rw-------'; then
+        if [[ "$(file_mode "${TEST_MAP}")" == "600" ]]; then
             : # Permissions are correct (600)
         else
             echo "  → Mapping file has weak permissions (should be 600)"
@@ -255,7 +259,7 @@ TEST_FILE="${TEMP_DIR}/test_checksum.csv"
 echo "test,data" > "${TEST_FILE}"
 if generate_checksum "${TEST_FILE}" &> /dev/null; then
     if [[ -f "${TEST_FILE}.sha256" ]]; then
-        if ls -l "${TEST_FILE}.sha256" | grep -q '^-rw-------'; then
+        if [[ "$(file_mode "${TEST_FILE}.sha256")" == "600" ]]; then
             : # Permissions are correct (600)
         else
             echo "  → Checksum file has weak permissions (should be 600)"

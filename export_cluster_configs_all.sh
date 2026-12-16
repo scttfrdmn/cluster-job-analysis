@@ -108,7 +108,7 @@ fi
 # SUMMARY
 # ==============================================================================
 echo ""
-if [[ "${FOUND_SCHEDULER}" = false ]]; then
+if [[ "${FOUND_SCHEDULER}" == false ]]; then
     echo "ERROR: No supported scheduler found!"
     echo ""
     echo "Supported schedulers:"

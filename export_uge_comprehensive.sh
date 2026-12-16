@@ -149,7 +149,7 @@ fi
 
 echo ""
 
-if [[ "${VERBOSE:-0}" = "1" ]]; then
+if [[ "${VERBOSE:-0}" == "1" ]]; then
     echo "================================================================" >&2
     echo "VERBOSE: Raw qacct output (first 30 lines):" >&2
     head -30 "${TEMP_FILE}" >&2

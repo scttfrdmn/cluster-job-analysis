@@ -31,57 +31,58 @@ fi
 echo "✓ Found shellcheck: $(shellcheck --version | head -2 | tail -1)"
 echo ""
 
-# Find all bash scripts
+# Find all bash scripts: *.sh, the bats helpers and the Docker mocks. Use the
+# files git tracks when there is a checkout, so scratch files don't count.
+cd "$(dirname "${BASH_SOURCE[0]}")"
 echo "Finding bash scripts..."
-SCRIPTS=$(find . -name "*.sh" -not -path "./.git/*" -not -path "./venv/*" -not -path "./.venv/*")
+SCRIPTS=()
+if git rev-parse --is-inside-work-tree &> /dev/null; then
+    while IFS= read -r script; do
+        SCRIPTS+=("${script}")
+    done < <(git ls-files '*.sh' '*.bash' 'tests/docker/mock-bin/*/*')
+else
+    while IFS= read -r script; do
+        SCRIPTS+=("${script}")
+    done < <(find . \( -name '*.sh' -o -name '*.bash' -o -path './tests/docker/mock-bin/*/*' \) -type f \
+        -not -path './.git/*' -not -path './venv/*' -not -path './.venv/*' | sort)
+fi
 
-if [[ -z "${SCRIPTS}" ]]; then
+if [[ "${#SCRIPTS[@]}" -eq 0 ]]; then
     echo "No bash scripts found"
     exit 0
 fi
 
-echo "Found bash scripts:"
-echo "${SCRIPTS}" | sed 's/^/  /'
+echo "Found ${#SCRIPTS[@]} bash scripts"
 echo ""
 echo "Running ShellCheck..."
 echo ""
 
-# Run shellcheck on all scripts
-ERRORS=0
-WARNINGS=0
-PASSED=0
-
-for script in ${SCRIPTS}; do
-    echo "Checking: ${script}"
-
-    # Run shellcheck and capture output
-    if shellcheck "${script}"; then
-        PASSED=$((PASSED + 1))
-    else
-        exit_code=$?
-        if [[ "${exit_code}" -eq 1 ]]; then
-            ERRORS=$((ERRORS + 1))
-        else
-            WARNINGS=$((WARNINGS + 1))
-        fi
+# Every finding counts, style notes included (.shellcheckrc enables all checks
+# and lists the few that are disabled, with reasons). -x follows the files a
+# script sources, so functions from lib/common.sh are known.
+FAILED=()
+for script in "${SCRIPTS[@]}"; do
+    if ! shellcheck -x "${script}"; then
+        FAILED+=("${script}")
     fi
-    echo ""
 done
 
 echo "================================================================"
 echo "ShellCheck Results"
 echo "================================================================"
 echo ""
-echo "Scripts checked: $(echo "${SCRIPTS}" | wc -l | tr -d ' ')"
-echo "Passed: ${PASSED}"
-echo "Warnings: ${WARNINGS}"
-echo "Errors: ${ERRORS}"
+echo "Scripts checked: ${#SCRIPTS[@]}"
+echo "Passed: $(( ${#SCRIPTS[@]} - ${#FAILED[@]} ))"
+echo "With findings: ${#FAILED[@]}"
 echo ""
 
-if [[ "${ERRORS}" -eq 0 ]]; then
+if [[ "${#FAILED[@]}" -eq 0 ]]; then
     echo "✓ All scripts passed ShellCheck"
     exit 0
 else
-    echo "✗ Some scripts have ShellCheck errors"
+    for script in "${FAILED[@]}"; do
+        echo "  ${script}"
+    done
+    echo "✗ Some scripts have ShellCheck findings"
     exit 1
 fi

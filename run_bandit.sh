@@ -39,7 +39,7 @@ if [[ -z "${PYTHON_FILES}" ]]; then
     echo "No Python files found to scan"
 else
     echo "Found Python files:"
-    echo "${PYTHON_FILES}" | sed 's/^/  /'
+    while IFS= read -r line; do echo "  ${line}"; done <<< "${PYTHON_FILES}"
     echo ""
 
     bandit -c .bandit -r . -f screen

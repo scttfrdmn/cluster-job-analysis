@@ -32,12 +32,9 @@ echo "Output file: ${OUTPUT_FILE}"
 echo ""
 
 # Check which PBS command is available
-PBS_CMD=""
 if command -v tracejob &> /dev/null; then
-    PBS_CMD="tracejob"
     echo "Using PBS Pro/OpenPBS (tracejob)"
 elif command -v qstat &> /dev/null; then
-    PBS_CMD="qstat"
     echo "Using PBS/Torque (qstat)"
 else
     echo "ERROR: No PBS commands found (tracejob, qstat)"

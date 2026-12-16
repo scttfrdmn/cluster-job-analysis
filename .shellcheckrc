@@ -11,11 +11,32 @@ disable=SC2086
 # We use $? for clarity in some cases
 # disable=SC2181
 
+# SC2310: This function is invoked in an 'if' condition so set -e will be
+# disabled. Intended: the validation helpers (validate_*, sje_valid_date, ...)
+# exist to be tested with `if !` and report failure through their status.
+disable=SC2310
+
+# SC2312: Consider invoking this command separately to avoid masking its return
+# value. Mostly command substitutions inside messages (echo "...$(date)..."),
+# where a failure only changes the text. Substitutions whose failure matters
+# are checked where they are assigned: `x=$(cmd) || exit 1`.
+disable=SC2312
+
+# SC2311: Bash implicitly disabled set -e for this function invocation because
+# it's inside a command substitution. Same reasoning as SC2310: the helpers
+# called as x=$(helper) (sje_date_arg, sje_qacct_from, ...) return their
+# failure explicitly, so the assignment fails and set -e or the caller's
+# `|| exit 1` stops the script. inherit_errexit would need Bash 4.4, newer
+# than some supported systems.
+disable=SC2311
+
 # Enable optional checks
 enable=all
 
 # Set shell dialect
 shell=bash
 
-# External sources (files we source)
-# source-path=SCRIPTDIR
+# Follow the files the scripts source (lib/common.sh, validation.sh, ...), so
+# functions and variables they define are known. Run as shellcheck -x.
+external-sources=true
+source-path=SCRIPTDIR

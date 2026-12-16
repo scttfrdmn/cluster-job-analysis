@@ -268,7 +268,21 @@ apt-get install shellcheck
 - Quoting and escaping issues
 - Best practice violations
 
-**Configuration:** See `.shellcheckrc` for disabled checks and shell dialect.
+**What it runs on:** every shell file git tracks: the `*.sh` scripts,
+`tests/helpers.bash` and the Docker mocks in `tests/docker/mock-bin/`. It runs
+`shellcheck -x`, so functions and variables from the files a script sources
+(`lib/common.sh`, `validation.sh`, ...) are known.
+
+**Every finding fails it**, style notes included, and CI fails with it.
+`.shellcheckrc` enables all optional checks and lists the few that are
+disabled, each with its reason. To keep a finding in one place, disable it
+there with a comment saying why:
+
+```bash
+# $pe_slots is UGE's own name, not a variable
+# shellcheck disable=SC2016
+rule='$pe_slots'
+```
 
 ### Security Fuzzing Tests
 
