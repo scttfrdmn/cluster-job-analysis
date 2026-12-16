@@ -160,7 +160,58 @@ See [detailed requirements](#detailed-requirements) for scheduler-specific needs
 | UGE/SGE | `MM/DD/YYYY` | `01/31/2024` |
 | HTCondor | Days back, 1 to 36500 (default 365) | `90` |
 
-All scripts: `./export_script [START_DATE] [END_DATE]`
+All job exporters: `./export_script [options] [START_DATE] [END_DATE]`
+(HTCondor: `[options] [DAYS]`). The options are below.
+
+### Output formats and incremental exports
+
+Every job exporter takes these options, before or after the dates:
+
+| Option | Meaning |
+|--------|---------|
+| `--format csv\|json\|jsonl` | Output format (default `csv`). `json` is one array of objects; `jsonl` (JSON Lines) is one object per line, best for large exports |
+| `--incremental` | Export only what the last incremental run didn't: from the day after it ended through yesterday |
+| `--state-file FILE` | Where `--incremental` keeps its place (default `<script>_state.json` in the current directory, such as `export_with_users_state.json`) |
+| `--reset` | With `--incremental`: ignore the state file and start over (one year ago, or DAYS back for HTCondor) |
+
+**JSON and JSON Lines** hold the same columns as the CSV, under the same names.
+Every value is the CSV text (`"64"`, not `64`), so nothing is converted or
+guessed, and a blank cell (not reported) is `null`. The checksum is of the
+converted file, and the CSV is removed. Read them with
+`pandas.read_json(path, lines=True)` or `spark.read.json(path)` for JSON
+Lines. Parquet is not offered: it would need a library outside Python's
+standard library, and JSON Lines loads into the same tools.
+
+**Incremental exports** cover whole days and export each job once, in the
+run that covers the day it ended:
+
+```bash
+# Run daily from cron, in the directory that keeps the exports and the state
+cd /data/exports && /opt/sje/export_with_users.sh --incremental --format jsonl
+```
+
+- The first run exports one year ago through yesterday (or the dates you
+  give) and writes the state file, owner-only (600). Each later run starts
+  the day after the last one ended and ends yesterday. A run the same day
+  prints "Up to date" and exits 0 without writing anything.
+- Dates on the command line override the state; the state then records the
+  end date given.
+- Each run writes a new output file; with the default name it is dated, so
+  daily runs don't overwrite each other. Use one anonymization mapping file
+  for all of them, so their IDs match.
+- A state file that is unreadable, or that belongs to another scheduler,
+  stops the export rather than starting over. Fix or remove it, or run with
+  `--reset`.
+
+How each scheduler selects the jobs that ended in the range:
+
+| Scheduler | Selection |
+|-----------|-----------|
+| SLURM | `sacct --state=BF,CA,CD,DL,F,NF,OOM,PR,TO`: for these states sacct matches the end time. Without `--incremental`, sacct returns jobs in any state during the range (pending and running ones too), as before |
+| LSF | `bhist -C`, by completion time, as always |
+| PBS | `E` (end) records in the daily accounting files, as always |
+| UGE | qacct selects by *start* time, so the window opens `SJE_LOOKBACK_DAYS` (default 31) days early and jobs that didn't end in the range are dropped. A job that ran longer than the lookback is missed: set `SJE_LOOKBACK_DAYS` to your longest allowed run time |
+| HTCondor | `CompletionDate`, in seconds: each run takes jobs that completed after the last run started its query, up to the moment it starts its own |
 
 ### SLURM
 
@@ -414,6 +465,10 @@ Replaces identifying values with stable anonymous IDs so the data can be shared.
 
 The mapping file is written with permissions 600. If it already exists, its IDs
 are reused and new names are added to it.
+
+The input and output can each be CSV, JSON or JSON Lines, by their extension
+(`.csv`, `.json`, `.jsonl`), so an export made with `--format jsonl` can be
+anonymized as it is, or converted on the way.
 
 ### What is anonymized
 

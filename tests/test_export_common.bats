@@ -203,7 +203,11 @@ MOCK
     chmod +x "$MOCK_BIN/condor_history"
     run_export export_htcondor_data.sh 030
     [ "$status" -eq 0 ]
-    [ "$(cat "$TEST_DIR/constraint.txt")" = 'CompletionDate > (time() - (30 * 86400))' ]
+    read -r _ gt since _ _ le until < "$TEST_DIR/constraint.txt"
+    [ "$gt" = '>' ] && [ "$le" = '<=' ]
+    [[ "$since" =~ ^[0-9]+$ && "$until" =~ ^[0-9]+$ ]]
+    [ $((until - since)) -eq $((30 * 86400)) ]
+    grep -qx "CompletionDate > $since && CompletionDate <= $until" "$TEST_DIR/constraint.txt"
 }
 
 # ---------------------------------------------------------------------------

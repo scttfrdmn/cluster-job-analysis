@@ -2,8 +2,9 @@
 #
 # Cluster Job Data Anonymization Script
 #
-# Replaces identifying values in exported job and cluster CSV files with
-# stable anonymous IDs, so the data can be shared for analysis.
+# Replaces identifying values in exported job and cluster files (CSV, JSON
+# or JSON Lines) with stable anonymous IDs, so the data can be shared for
+# analysis.
 #
 # - Users, groups, accounts, partitions, queues, QoS, reservations, parallel
 #   environments and hosts are replaced with IDs such as user_0001.
@@ -47,13 +48,16 @@ say_error() {
 usage() {
     local exit_code="${1:-1}"
     cat << EOF
-Usage: $0 [options] <input_csv> <output_csv> [mapping_file]
+Usage: $0 [options] <input_file> <output_file> [mapping_file]
 
-Anonymizes identifying values in cluster job and configuration CSV files.
+Anonymizes identifying values in cluster job and configuration files.
 
 Arguments:
-  input_csv      Input CSV file from one of the export scripts
-  output_csv     Output CSV file with anonymized data
+  input_file     A file from one of the export scripts: CSV, or JSON or
+                 JSON Lines (from --format json|jsonl), by its extension
+  output_file    Where to write the anonymized data. Its extension (.csv,
+                 .json, .jsonl) sets the format, so it can differ from the
+                 input's
   mapping_file   JSON file holding the real-name to ID mappings
                  (default: mapping_secure.txt). If the file exists, its IDs
                  are reused and new names are added to it.
@@ -107,7 +111,7 @@ EOF
     exit "${exit_code}"
 }
 
-# All CSV handling is in lib/sjexport/anonymize.py.
+# All file handling is in lib/sjexport/anonymize.py.
 #   anonymizer_py check <input_csv>
 #   anonymizer_py run <input_csv> <output_csv> <mapping_file> <job_names_mode>
 anonymizer_py() {
@@ -177,7 +181,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ ${#POSITIONAL[@]} -lt 2 ]] || [[ ${#POSITIONAL[@]} -gt 3 ]]; then
-    say_error "Expected an input CSV, an output CSV and optionally a mapping file"
+    say_error "Expected an input file, an output file and optionally a mapping file"
     usage 1
 fi
 
@@ -247,17 +251,19 @@ elif [[ "${check_rc}" -ne 0 ]]; then
     exit 1
 fi
 
-say_info "Processing CSV file..."
+say_info "Processing ${INPUT_CSV}..."
 # shellcheck disable=SC2310
-if ! anonymizer_py run "${INPUT_CSV}" "${OUTPUT_CSV}" "${MAPPING_FILE}" "${JOB_NAMES_MODE}"; then
+if ! RUN_REPORT=$(anonymizer_py run "${INPUT_CSV}" "${OUTPUT_CSV}" "${MAPPING_FILE}" "${JOB_NAMES_MODE}"); then
     say_error "Anonymization failed"
     exit 1
 fi
+printf '%s\n' "${RUN_REPORT}"
 
 chmod 600 "${MAPPING_FILE}"
 say_info "Mapping file written with restricted permissions (600)"
 
-OUTPUT_ROWS=$(tail -n +2 "${OUTPUT_CSV}" | wc -l | tr -d ' ')
+# From the report: counting lines would be wrong for JSON and for quoted newlines
+OUTPUT_ROWS=$(sed -n 's/^Rows written: //p' <<< "${RUN_REPORT}")
 log_anonymization "${INPUT_CSV}" "${OUTPUT_CSV}" "${OUTPUT_ROWS}"
 
 echo ""

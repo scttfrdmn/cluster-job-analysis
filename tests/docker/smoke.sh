@@ -83,6 +83,34 @@ anonymize() {
     echo "  ok: anon_${csv}"
 }
 
+# check_jsonl <script> <glob>: after <script> --incremental --format jsonl,
+# one JSON Lines file matching, every line an object, owner-only, with its
+# checksum and the script's state file
+check_jsonl() {
+    local script="$1" out state
+    out=$(compgen -G "$2" | head -1 || true)
+    state="${script%.sh}_state.json"
+    if [[ -z "${out}" ]]; then
+        fail "no file matching $2"
+        return 1
+    fi
+    if compgen -G "${2%.jsonl}.csv" > /dev/null; then
+        fail "the CSV was left next to ${out}"
+    fi
+    if ! python3 -I -c 'import json, sys; assert all(isinstance(json.loads(l), dict) for l in open(sys.argv[1]))' \
+            "${out}"; then
+        fail "${out} is not JSON Lines"
+    fi
+    for f in "${out}" "${out}.sha256" "${state}"; do
+        if [[ ! -f "${f}" ]]; then
+            fail "no ${f}"
+        elif [[ "$(file_mode "${f}")" != "600" ]]; then
+            fail "${f} is mode $(file_mode "${f}"), not 600"
+        fi
+    done
+    echo "  ok: ${out} ($(wc -l < "${out}" | tr -d ' ') records), ${state}"
+}
+
 smoke() {
     local scheduler="$1"
     local work
@@ -96,6 +124,8 @@ smoke() {
                 run_exporter export_with_users.sh 2024-01-15 2024-01-15 && check_csv 'slurm_jobs_with_users_*.csv'
                 run_exporter export_slurm_cluster_config.sh && check_csv 'slurm_cluster_config_*.csv'
                 anonymize 'slurm_jobs_with_users_*.csv'
+                run_exporter export_with_users.sh --incremental --format jsonl 2024-01-15 2024-01-15 \
+                    && check_jsonl export_with_users.sh 'slurm_jobs_with_users_*.jsonl'
                 ;;
             lsf)
                 run_exporter export_lsf_comprehensive.sh 2024/01/15 2024/01/15 && check_csv 'lsf_jobs_with_users_*.csv'
@@ -103,6 +133,8 @@ smoke() {
                 run_exporter export_lsf_data.sh 2024/01/15 2024/01/15 && check_csv 'lsf_jobs_with_users_*.csv'
                 run_exporter export_lsf_cluster_config.sh && check_csv 'lsf_cluster_config_*.csv'
                 anonymize 'lsf_jobs_with_users_*.csv'
+                run_exporter export_lsf_comprehensive.sh --incremental --format jsonl 2024/01/15 2024/01/15 \
+                    && check_jsonl export_lsf_comprehensive.sh 'lsf_jobs_with_users_*.jsonl'
                 ;;
             pbs)
                 export PBS_ACCT_DIR="${FIXTURES}/pbs"
@@ -111,6 +143,8 @@ smoke() {
                 run_exporter export_pbs_data.sh 20240115 20240115 && check_csv 'pbs_jobs_*.csv'
                 run_exporter export_pbs_cluster_config.sh && check_csv 'pbs_cluster_config_*.csv'
                 anonymize 'pbs_jobs_*.csv'
+                run_exporter export_pbs_comprehensive.sh --incremental --format jsonl 20240115 20240115 \
+                    && check_jsonl export_pbs_comprehensive.sh 'pbs_jobs_with_users_*.jsonl'
                 ;;
             uge)
                 run_exporter export_uge_comprehensive.sh 01/15/2024 01/15/2024 && check_csv 'uge_jobs_with_users_*.csv'
@@ -118,10 +152,14 @@ smoke() {
                 run_exporter export_uge_data.sh 01/15/2024 01/15/2024 && check_csv 'uge_jobs_*.csv'
                 run_exporter export_uge_cluster_config.sh && check_csv 'uge_cluster_config_*.csv'
                 anonymize 'uge_jobs_*.csv'
+                run_exporter export_uge_comprehensive.sh --incremental --format jsonl 01/15/2024 01/15/2024 \
+                    && check_jsonl export_uge_comprehensive.sh 'uge_jobs_with_users_*.jsonl'
                 ;;
             htcondor)
                 run_exporter export_htcondor_data.sh 30 && check_csv 'htcondor_jobs_with_users_*.csv'
                 anonymize 'htcondor_jobs_with_users_*.csv'
+                run_exporter export_htcondor_data.sh --incremental --format jsonl 30 \
+                    && check_jsonl export_htcondor_data.sh 'htcondor_jobs_with_users_*.jsonl'
                 ;;
         esac
         exit "${FAILURES}"

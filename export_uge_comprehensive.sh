@@ -12,6 +12,10 @@
 #  - Node count estimated for large PE jobs (slots >= 48 cores)
 #  - qacct limitation: only shows one hostname for multi-node PE jobs
 #
+# Usage: ./export_uge_comprehensive.sh [options] [START_DATE] [END_DATE]
+#   Dates as MM/DD/YYYY (default: one year ago through today)
+#   --format csv|json|jsonl, --incremental, --state-file FILE, --reset:
+#   see "Output formats and incremental exports" in README.md
 
 set -euo pipefail
 
@@ -20,6 +24,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/common.sh"
 
 # Date range: the arguments, or one year ago through today
+# --format, --incremental, --state-file and --reset, anywhere; the rest are dates
+sje_parse_options "$@" || exit 1
+set -- ${SJE_ARGS[@]+"${SJE_ARGS[@]}"}
 START_DATE=$(sje_date_arg uge start "${1:-}") || exit 1
 END_DATE=$(sje_date_arg uge end "${2:-}") || exit 1
 sje_check_range uge "${START_DATE}" "${END_DATE}"
@@ -127,7 +134,8 @@ echo ""
 # qacct -b and -e take [[CC]YY]MMDDhhmm[.SS], not MM/DD/YYYY, and select jobs
 # by start time. -j prints one record per job; without it qacct prints only a
 # usage summary. -j goes last: its job name argument is optional.
-QACCT_BEGIN=$(sje_qacct_time "${START_DATE}" begin)
+QACCT_FROM=$(sje_qacct_from "${START_DATE}") || exit 1
+QACCT_BEGIN=$(sje_qacct_time "${QACCT_FROM}" begin)
 QACCT_END=$(sje_qacct_time "${END_DATE}" end)
 QACCT_ERR=$(mktemp)
 trap 'rm -f "$TEMP_FILE" "$PE_CONFIG_FILE" "$QACCT_ERR"' EXIT
@@ -153,6 +161,8 @@ echo "Parsing qacct output into standardized CSV format..."
 
 # Parse qacct output into CSV
 sje_python uge_jobs "${TEMP_FILE}" "${PE_CONFIG_FILE}" "${OUTPUT_FILE}" "uge" "${GE_VARIANT}" "${GE_VERSION}"
+sje_keep_ended uge "${START_DATE}" "${END_DATE}" "${OUTPUT_FILE}"
 
 sje_finish_export "UGE" "${OUTPUT_FILE}"
+sje_save_state uge "$(sje_day_end uge "${END_DATE}")"
 sje_next_steps "${OUTPUT_FILE}" "uge"

@@ -134,6 +134,17 @@ validate_date_uge() {
     return 0
 }
 
+# Validate an output format (--format): csv, json or jsonl
+validate_output_format() {
+    case "$1" in
+        csv|json|jsonl) return 0 ;;
+        *)
+            echo "ERROR: Unknown output format '$1' (expected csv, json or jsonl)" >&2
+            return 1
+            ;;
+    esac
+}
+
 # Validate a number of days of history: a whole number from 1 to 36500.
 # The HTCondor exporter writes it into a ClassAd expression, so nothing but
 # digits may pass.

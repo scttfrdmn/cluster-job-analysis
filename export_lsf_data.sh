@@ -3,6 +3,10 @@
 # Export IBM Spectrum LSF Job Data with User/Group Information
 # Compatible with anonymize_cluster_data.sh
 #
+# Usage: ./export_lsf_data.sh [options] [START_DATE] [END_DATE]
+#   Dates as YYYY/MM/DD (default: one year ago through today)
+#   --format csv|json|jsonl, --incremental, --state-file FILE, --reset:
+#   see "Output formats and incremental exports" in README.md
 
 set -euo pipefail
 
@@ -11,6 +15,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/common.sh"
 
 # Date range: the arguments, or one year ago through today
+# --format, --incremental, --state-file and --reset, anywhere; the rest are dates
+sje_parse_options "$@" || exit 1
+set -- ${SJE_ARGS[@]+"${SJE_ARGS[@]}"}
 START_DATE=$(sje_date_arg lsf start "${1:-}") || exit 1
 END_DATE=$(sje_date_arg lsf end "${2:-}") || exit 1
 sje_check_range lsf "${START_DATE}" "${END_DATE}"
@@ -49,4 +56,5 @@ echo "Parsing LSF output into CSV format..."
 sje_python lsf_jobs_basic "${TEMP_FILE}" "${OUTPUT_FILE}" "${END_DATE}"
 
 sje_finish_export "LSF" "${OUTPUT_FILE}"
+sje_save_state lsf "$(sje_day_end lsf "${END_DATE}")"
 sje_next_steps "${OUTPUT_FILE}" "lsf"

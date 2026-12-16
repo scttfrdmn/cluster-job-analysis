@@ -7,6 +7,10 @@
 #
 # Supports: PBS Pro, OpenPBS, Torque
 #
+# Usage: ./export_pbs_comprehensive.sh [options] [START_DATE] [END_DATE]
+#   Dates as YYYYMMDD (default: one year ago through today)
+#   --format csv|json|jsonl, --incremental, --state-file FILE, --reset:
+#   see "Output formats and incremental exports" in README.md
 
 set -euo pipefail
 
@@ -15,6 +19,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/common.sh"
 
 # Date range: the arguments, or one year ago through today
+# --format, --incremental, --state-file and --reset, anywhere; the rest are dates
+sje_parse_options "$@" || exit 1
+set -- ${SJE_ARGS[@]+"${SJE_ARGS[@]}"}
 START_DATE=$(sje_date_arg pbs start "${1:-}") || exit 1
 END_DATE=$(sje_date_arg pbs end "${2:-}") || exit 1
 sje_check_range pbs "${START_DATE}" "${END_DATE}"
@@ -209,4 +216,5 @@ echo "Parsing accounting records..."
 sje_python pbs_jobs "pbs" "${PBS_VARIANT}" "${PBS_VERSION}" "${ACCT_FILES[@]}" "${OUTPUT_FILE}"
 
 sje_finish_export "PBS" "${OUTPUT_FILE}"
+sje_save_state pbs "$(sje_day_end pbs "${END_DATE}")"
 sje_next_steps "${OUTPUT_FILE}" "pbs"
