@@ -40,7 +40,9 @@ sudo ./export_pbs_comprehensive.sh 20240101 20241231
 ./export_htcondor_data.sh
 ```
 
-**Omit dates to export last year by default.** Each scheduler uses its native date format.
+**Omit dates to export the last year** (one year ago through today). Each scheduler uses its native date format. A malformed date, or a start date after the end date, stops the export before any scheduler command runs.
+
+Each export holds real user names, so the CSV and its `.sha256` checksum are written owner-only (600). If you ran an export with sudo, the files belong to root: `sudo chown "$USER" <file>` before anonymizing it as yourself.
 
 ### 2. Export Cluster Configuration
 
@@ -58,7 +60,7 @@ This is a **separate required step** - cluster config is not included in job dat
 
 ```bash
 ./anonymize_cluster_data.sh input.csv output.csv mapping.txt
-chmod 600 mapping.txt  # Secure the mapping file
+# mapping.txt is written owner-only (600). It reverses the anonymization: keep it private
 ```
 
 > **Security Note:** Scripts include input validation, injection protection, audit logging, and secure file permissions. See [SECURITY.md](SECURITY.md) for details.
@@ -297,7 +299,12 @@ sudo ./export_pbs_comprehensive.sh 20240101 20241231
 
 # Verbose mode for debugging
 VERBOSE=1 sudo ./export_pbs_comprehensive.sh 20240101 20241231
+
+# Accounting logs somewhere else
+sudo PBS_ACCT_DIR=/path/to/accounting ./export_pbs_comprehensive.sh
 ```
+
+The exporter reads one accounting file per day in the range, named `YYYYMMDD`. Compressed days (`YYYYMMDD.gz`, `YYYYMMDD.bz2`) are read too; if a day exists both plain and compressed, only the plain file is read. Without `PBS_ACCT_DIR` it looks in `$PBS_HOME/server_priv/accounting`, then the usual `/var/spool` locations.
 
 **Output:** `pbs_jobs_with_users_YYYYMMDD.csv` (18 columns), `pbs_cluster_config.csv`
 
@@ -347,11 +354,11 @@ SLURM's `MaxRSS` reports, especially for GPU and Java jobs.
 ### HTCondor
 
 ```bash
-# Export all available history
+# Jobs completed in the last 365 days (the default)
 ./export_htcondor_data.sh
 
-# Or specify days back
-./export_htcondor_data.sh 365  # Last 365 days
+# Or another number of days, a whole number from 1 to 36500
+./export_htcondor_data.sh 90
 ```
 
 **Output:** `htcondor_jobs_with_users_YYYYMMDD.csv` (19 columns)
@@ -589,7 +596,7 @@ This project implements comprehensive security measures with automated scanning 
 - **Bandit**: Python security scanner (AST-based static analysis)
 - **ShellCheck**: Bash security linter (best practices and vulnerabilities)
 - **Snyk**: Dependency vulnerability scanning
-- **Security fuzzing**: 18 injection attack tests, all passing
+- **Security fuzzing**: 23 security tests (injection, module hijacking, output permissions), all passing
 
 **Data Protection:**
 - Secure file permissions (600) on sensitive files
@@ -607,7 +614,7 @@ All security checks run automatically on every commit via GitHub Actions:
 **Current Results:**
 - ✅ Bandit: 0 security issues (174 lines scanned)
 - ✅ ShellCheck: 0 critical errors
-- ✅ Security fuzzing: 20/20 tests passing
+- ✅ Security fuzzing: 23/23 tests passing
 - ✅ Input validation: All injection attempts blocked
 
 ### Security Documentation

@@ -10,9 +10,16 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
 
-# Configuration
-DAYS_AGO="${1:-365}"  # How many days back to query
+# How many days back to query (default 365). It goes into the condor_history
+# constraint expression, so only a plain number is accepted.
+DAYS_AGO="${1:-365}"
+if ! validate_days_back "${DAYS_AGO}"; then
+    log_validation_failure "days" "${DAYS_AGO}"
+    exit 1
+fi
+DAYS_AGO=$((10#${DAYS_AGO}))
 OUTPUT_FILE="htcondor_jobs_with_users_$(date +%Y%m%d).csv"
+log_export_start "HTCondor" "days=${DAYS_AGO} output=${OUTPUT_FILE}"
 
 echo "Exporting HTCondor job data with user/group information..."
 echo "Querying last ${DAYS_AGO} days"
@@ -79,21 +86,5 @@ echo "Parsing HTCondor output into CSV format..."
 # Parse condor_history output into CSV
 sje_python htcondor_jobs "${TEMP_FILE}" "${OUTPUT_FILE}" "htcondor" "${CONDOR_VERSION}"
 
-echo ""
-echo "Export complete!"
-echo ""
-echo "Statistics:"
-echo "  Total records: $(tail -n +2 "${OUTPUT_FILE}" | wc -l)"
-echo "  Output file: ${OUTPUT_FILE}"
-echo ""
-echo "Next steps:"
-echo "  1. Verify the export:"
-echo "     head ${OUTPUT_FILE}"
-echo ""
-echo "  2. Run anonymization:"
-echo "     ./anonymize_cluster_data.sh ${OUTPUT_FILE} htcondor_jobs_anonymized.csv mapping_secure.txt"
-echo ""
-echo "  3. Secure the mapping file:"
-echo "     chmod 600 mapping_secure.txt"
-echo "     sudo mv mapping_secure.txt /root/secure/"
-echo ""
+sje_finish_export "HTCondor" "${OUTPUT_FILE}"
+sje_next_steps "${OUTPUT_FILE}" "htcondor"

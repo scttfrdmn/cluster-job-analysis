@@ -14,6 +14,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   already needed `validation.sh` and `security_logging.sh`. Output is unchanged.
   The duplicated helpers (`debug_record`, `field_coverage_summary`,
   `qacct_mem_mb`) are now single shared copies (#8).
+- **All job exporters** share their date handling, closing step and next-steps
+  text through `lib/common.sh`, which now also loads `validation.sh` and
+  `security_logging.sh` (#8):
+  - The `*_data.sh` exporters now validate their dates like the comprehensive
+    ones. Every exporter rejects a start date after the end date.
+  - The default range is one year ago through today everywhere. The UGE
+    exporters started at a fixed `01/01/2024` (`export_uge_data.sh`) or on
+    January 1 of last year (`export_uge_comprehensive.sh`).
+  - Every exporter, not only SLURM, writes a SHA256 checksum and logs its
+    start and record count. The summary line reads
+    `Export complete: N records in <file>`.
+  - Next steps name the anonymizer with a mapping file, and no longer point to
+    `analyze_*.py` and `analyze_cluster_config.sh` scripts that don't exist.
+
+### Fixed
+- **PBS**: `export_pbs_comprehensive.sh` skipped compressed accounting files
+  (`YYYYMMDD.gz`, `.bz2`): a basic-regex `sed` never removed the suffix. It
+  also checked the files only after parsing them, stopped with "unbound
+  variable" when `PBS_HOME` was unset, and ignored `PBS_ACCT_DIR`, which its
+  own error message told users to set (#50).
+- **UGE**: `export_uge_comprehensive.sh` stopped with "unbound variable" when
+  `SGE_ROOT` was unset, and now honors `SGE_CELL`.
 
 ### Security
 - **Bandit** now scans all of the Python. It only saw `.py` files, so the
@@ -23,6 +45,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is refused before parsing (#8).
 - Python runs with `-B`, so exporters run under `sudo` don't leave root-owned
   `__pycache__` directories in the checkout (#8).
+- **Job exports are now owner-only (600).** They hold real user, group and
+  account names but were created with the default umask, usually readable by
+  every local user. The scripts now set `umask 077`, so exports, checksums and
+  config exports are private from the moment they are created. After an export
+  under `sudo`, `chown` the files before anonymizing them as yourself (#49).
+- **HTCondor**: the days argument was written unchecked into the
+  `condor_history` constraint expression. It must now be a whole number from 1
+  to 36500 (#48).
 
 ## [1.4.1] - 2026-12-15
 

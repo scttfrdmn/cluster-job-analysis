@@ -220,7 +220,7 @@ PYEOF
     run_slurm_export
     [ "$status" -eq 0 ]
     [[ "$output" == *"No jobs found in the date range"* ]]
-    [[ "$output" == *"Total jobs: 0"* ]]
+    [[ "$output" == *"Export complete: 0 records in"* ]]
     [ "$(wc -l < "$csv_file" | tr -d ' ')" -eq 1 ]
 }
 

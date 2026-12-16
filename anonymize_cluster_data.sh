@@ -22,10 +22,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=validation.sh
-source "${SCRIPT_DIR}/validation.sh"
-# shellcheck source=security_logging.sh
-source "${SCRIPT_DIR}/security_logging.sh"
+# lib/common.sh also loads validation.sh and security_logging.sh
 # shellcheck source=lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
 

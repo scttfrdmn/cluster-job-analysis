@@ -15,31 +15,14 @@
 
 set -euo pipefail
 
-# Load security libraries
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "${SCRIPT_DIR}/validation.sh"
-source "${SCRIPT_DIR}/security_logging.sh"
 # shellcheck source=lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
 
-# Date range configuration (command-line arguments or defaults)
-START_DATE="${1:-$(date -d '1 year ago' '+%Y-%m-%d' 2>/dev/null || date -v-1y '+%Y-%m-%d')}"
-END_DATE="${2:-$(date '+%Y-%m-%d')}"
-
-# Validate and sanitize date inputs
-if ! START_DATE=$(validate_and_sanitize_date "${START_DATE}" "slurm"); then
-    log_validation_failure "date" "${START_DATE}"
-    echo "ERROR: Invalid start date format" >&2
-    echo "Expected: YYYY-MM-DD (e.g., 2024-01-31)" >&2
-    exit 1
-fi
-
-if ! END_DATE=$(validate_and_sanitize_date "${END_DATE}" "slurm"); then
-    log_validation_failure "date" "${END_DATE}"
-    echo "ERROR: Invalid end date format" >&2
-    echo "Expected: YYYY-MM-DD (e.g., 2024-12-31)" >&2
-    exit 1
-fi
+# Date range: the arguments, or one year ago through today
+START_DATE=$(sje_date_arg slurm start "${1:-}") || exit 1
+END_DATE=$(sje_date_arg slurm end "${2:-}") || exit 1
+sje_check_range slurm "${START_DATE}" "${END_DATE}"
 
 # Output filename with timestamp
 OUTPUT_FILE="slurm_jobs_with_users_$(date +%Y%m%d).csv"
@@ -109,30 +92,5 @@ echo "Converting to standardized CSV format..."
 # Convert pipe-separated sacct output to standardized comma-separated CSV
 sje_python slurm_jobs "${TEMP_FILE}" "${OUTPUT_FILE}" "slurm" "${SLURM_VERSION}" "${RUNAWAY_SNAPSHOT}" "${SNAPSHOT_TIME}" "${RUNAWAY_NOTE}"
 
-echo ""
-echo "================================================================"
-echo "Export complete!"
-echo "================================================================"
-echo ""
-
-# Calculate statistics and log completion
-TOTAL_JOBS=$(tail -n +2 "${OUTPUT_FILE}" | wc -l | tr -d ' ')
-log_export_complete "SLURM" "${TOTAL_JOBS}" "${OUTPUT_FILE}"
-
-# Generate integrity checksum
-generate_checksum "${OUTPUT_FILE}"
-
-echo "Statistics:"
-echo "  Output file: ${OUTPUT_FILE}"
-echo "  Total jobs: ${TOTAL_JOBS}"
-echo ""
-echo "Next steps:"
-echo "  1. Verify the export looks correct:"
-echo "     head ${OUTPUT_FILE}"
-echo ""
-echo "  2. Run anonymization:"
-echo "     ./anonymize_cluster_data.sh ${OUTPUT_FILE} slurm_anonymized.csv mapping_secure.txt"
-echo ""
-echo "  3. Secure the mapping file:"
-echo "     chmod 600 mapping_secure.txt"
-echo ""
+sje_finish_export "SLURM" "${OUTPUT_FILE}"
+sje_next_steps "${OUTPUT_FILE}" "slurm"

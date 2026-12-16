@@ -10,32 +10,15 @@
 
 set -euo pipefail
 
-# Load security libraries
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "${SCRIPT_DIR}/validation.sh"
-source "${SCRIPT_DIR}/security_logging.sh"
 # shellcheck source=lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
 
-# Configuration
-START_DATE="${1:-$(date -d '1 year ago' +%Y%m%d 2>/dev/null || date -v-1y +%Y%m%d)}"
-END_DATE="${2:-$(date +%Y%m%d)}"
+# Date range: the arguments, or one year ago through today
+START_DATE=$(sje_date_arg pbs start "${1:-}") || exit 1
+END_DATE=$(sje_date_arg pbs end "${2:-}") || exit 1
+sje_check_range pbs "${START_DATE}" "${END_DATE}"
 OUTPUT_FILE="pbs_jobs_with_users_$(date +%Y%m%d).csv"
-
-# Validate and sanitize date inputs
-if ! START_DATE=$(validate_and_sanitize_date "${START_DATE}" "pbs"); then
-    log_validation_failure "date" "${START_DATE}"
-    echo "ERROR: Invalid start date format" >&2
-    echo "Expected: YYYYMMDD (e.g., 20240131)" >&2
-    exit 1
-fi
-
-if ! END_DATE=$(validate_and_sanitize_date "${END_DATE}" "pbs"); then
-    log_validation_failure "date" "${END_DATE}"
-    echo "ERROR: Invalid end date format" >&2
-    echo "Expected: YYYYMMDD (e.g., 20241231)" >&2
-    exit 1
-fi
 
 echo "================================================================"
 echo "PBS/Torque Comprehensive Job Data Export"
@@ -68,14 +51,26 @@ PBS_VERSION=$(qstat --version 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+[^ ]*' | he
 echo "Detected PBS variant: ${PBS_VARIANT} (${PBS_VERSION})"
 echo ""
 
-# Find accounting directory
+# Find the accounting directory: PBS_ACCT_DIR if set, else the usual places
+if [[ -n "${PBS_ACCT_DIR:-}" ]]; then
+    if ! validate_file_path "${PBS_ACCT_DIR}"; then
+        log_validation_failure "path" "${PBS_ACCT_DIR}"
+        exit 1
+    fi
+    ACCT_DIR_CANDIDATES=("${PBS_ACCT_DIR}")
+else
+    ACCT_DIR_CANDIDATES=(
+        "/var/spool/pbs/server_priv/accounting"
+        "/var/spool/torque/server_priv/accounting"
+        "/opt/pbs/server_priv/accounting"
+        "/usr/spool/pbs/server_priv/accounting"
+    )
+    if [[ -n "${PBS_HOME:-}" ]]; then
+        ACCT_DIR_CANDIDATES=("${PBS_HOME}/server_priv/accounting" "${ACCT_DIR_CANDIDATES[@]}")
+    fi
+fi
 ACCT_DIR=""
-for dir in \
-    "${PBS_HOME}/server_priv/accounting" \
-    "/var/spool/pbs/server_priv/accounting" \
-    "/var/spool/torque/server_priv/accounting" \
-    "/opt/pbs/server_priv/accounting" \
-    "/usr/spool/pbs/server_priv/accounting"; do
+for dir in "${ACCT_DIR_CANDIDATES[@]}"; do
     if [[ -d "${dir}" ]]; then
         ACCT_DIR="${dir}"
         break
@@ -86,10 +81,7 @@ if [[ -z "${ACCT_DIR}" ]]; then
     echo "ERROR: Cannot find PBS accounting directory"
     echo ""
     echo "Tried:"
-    echo "  \$PBS_HOME/server_priv/accounting"
-    echo "  /var/spool/pbs/server_priv/accounting"
-    echo "  /var/spool/torque/server_priv/accounting"
-    echo "  /opt/pbs/server_priv/accounting"
+    printf '  %s\n' "${ACCT_DIR_CANDIDATES[@]}"
     echo ""
     echo "Please set PBS_HOME or specify accounting directory:"
     echo "  export PBS_HOME=/path/to/pbs"
@@ -98,7 +90,7 @@ if [[ -z "${ACCT_DIR}" ]]; then
 fi
 
 if [[ ! -r "${ACCT_DIR}" ]]; then
-    if [[ "${VERBOSE:-0}" -eq 1 ]]; then
+    if [[ "${VERBOSE:-0}" == "1" ]]; then
         echo "ERROR: Cannot read accounting directory: ${ACCT_DIR}"
     else
         echo "ERROR: Cannot read accounting directory (set VERBOSE=1 for path)"
@@ -112,24 +104,28 @@ echo "Using accounting directory: ${ACCT_DIR}"
 echo ""
 echo "Finding accounting files in date range..."
 
-# PBS accounting files are named YYYYMMDD
-ACCT_FILES=()
-for date_file in $(ls "${ACCT_DIR}" | grep -E '^[0-9]{8}$' | sort); do
-    if [[ "${date_file}" -ge "${START_DATE}" ]] && [[ "${date_file}" -le "${END_DATE}" ]]; then
-        ACCT_FILES+=("${ACCT_DIR}/${date_file}")
-    fi
-done
-
-# Also check for compressed files
-for date_file in $(ls "${ACCT_DIR}" | grep -E '^[0-9]{8}\.(gz|bz2)$' | sed 's/\.(gz|bz2)$//' | sort); do
-    if [[ "${date_file}" -ge "${START_DATE}" ]] && [[ "${date_file}" -le "${END_DATE}" ]]; then
-        # Check both .gz and .bz2
-        if [[ -f "${ACCT_DIR}/${date_file}.gz" ]]; then
-            ACCT_FILES+=("${ACCT_DIR}/${date_file}.gz")
-        elif [[ -f "${ACCT_DIR}/${date_file}.bz2" ]]; then
-            ACCT_FILES+=("${ACCT_DIR}/${date_file}.bz2")
+# PBS accounting files are named YYYYMMDD, and old ones may be compressed
+# (YYYYMMDD.gz or .bz2). Take one file per day in the range, preferring the
+# uncompressed one so a day that is being compressed isn't read twice.
+ACCT_DAYS=$(
+    for path in "${ACCT_DIR}"/*; do
+        name="${path##*/}"
+        if [[ "${name}" =~ ^([0-9]{8})(\.gz|\.bz2)?$ ]]; then
+            echo "${BASH_REMATCH[1]}"
         fi
+    done | sort -u
+)
+ACCT_FILES=()
+for day in ${ACCT_DAYS}; do
+    if (( 10#${day} < 10#${START_DATE} || 10#${day} > 10#${END_DATE} )); then
+        continue
     fi
+    for suffix in "" .gz .bz2; do
+        if [[ -e "${ACCT_DIR}/${day}${suffix}" ]]; then
+            ACCT_FILES+=("${ACCT_DIR}/${day}${suffix}")
+            break
+        fi
+    done
 done
 
 if [[ ${#ACCT_FILES[@]} -eq 0 ]]; then
@@ -137,7 +133,7 @@ if [[ ${#ACCT_FILES[@]} -eq 0 ]]; then
     echo ""
 
     # Show directory listing only in verbose mode (avoid information disclosure)
-    if [[ "${VERBOSE:-0}" -eq 1 ]]; then
+    if [[ "${VERBOSE:-0}" == "1" ]]; then
         echo "Available files in ${ACCT_DIR}:"
         ls -1 "${ACCT_DIR}" | head -20
     else
@@ -151,21 +147,7 @@ fi
 echo "Found ${#ACCT_FILES[@]} accounting files"
 echo ""
 
-if [[ "${VERBOSE:-0}" = "1" ]]; then
-    echo "================================================================" >&2
-    echo "VERBOSE: Accounting files to be parsed:" >&2
-    for f in "${ACCT_FILES[@]}"; do echo "  ${f} ($(wc -l < "${f}") lines)" >&2; done
-    echo "VERBOSE: First 5 lines of first file:" >&2
-    head -5 "${ACCT_FILES[0]}" >&2
-    echo "================================================================" >&2
-fi
-
-echo "Parsing accounting records..."
-
-# Parse PBS accounting logs
-sje_python pbs_jobs "pbs" "${PBS_VARIANT}" "${PBS_VERSION}" "${ACCT_FILES[@]}" "${OUTPUT_FILE}"
-
-# Validate accounting files array before passing to Python (security check)
+# Check every accounting file before the parser reads it (security check)
 echo "Validating accounting files..."
 VALIDATION_FAILED=0
 
@@ -212,44 +194,19 @@ fi
 
 echo "✓ All accounting files validated"
 
-echo ""
-echo "================================================================"
-echo "EXPORT COMPLETE"
-echo "================================================================"
-echo ""
-echo "Output file: ${OUTPUT_FILE}"
-echo ""
-echo "File details:"
-ls -lh "${OUTPUT_FILE}"
-echo ""
-echo "First few records:"
-head -5 "${OUTPUT_FILE}"
-echo ""
-echo "================================================================"
-echo "NEXT STEPS"
-echo "================================================================"
-echo ""
-echo "1. Verify the export looks correct:"
-echo "   head -20 ${OUTPUT_FILE}"
-echo "   tail -20 ${OUTPUT_FILE}"
-echo ""
-echo "2. Check statistics:"
-echo "   wc -l ${OUTPUT_FILE}"
-echo "   cut -d, -f1 ${OUTPUT_FILE} | sort -u | wc -l  # Unique users"
-echo ""
-echo "3. Anonymize the data:"
-echo "   ./anonymize_cluster_data.sh \\"
-echo "     ${OUTPUT_FILE} \\"
-echo "     pbs_jobs_anonymized.csv \\"
-echo "     pbs_mapping_secure.txt"
-echo ""
-echo "4. Secure the mapping file:"
-echo "   chmod 600 pbs_mapping_secure.txt"
-echo "   sudo mv pbs_mapping_secure.txt /root/secure/"
-echo ""
-echo "5. Run analysis:"
-echo "   python3 analyze_concurrent_load.py"
-echo "   python3 analyze_submission_abandonment_events.py"
-echo ""
-echo "================================================================"
-echo ""
+if [[ "${VERBOSE:-0}" = "1" ]]; then
+    echo "================================================================" >&2
+    echo "VERBOSE: Accounting files to be parsed:" >&2
+    for f in "${ACCT_FILES[@]}"; do echo "  ${f} ($(wc -l < "${f}") lines)" >&2; done
+    echo "VERBOSE: First 5 lines of first file:" >&2
+    head -5 "${ACCT_FILES[0]}" >&2
+    echo "================================================================" >&2
+fi
+
+echo "Parsing accounting records..."
+
+# Parse PBS accounting logs
+sje_python pbs_jobs "pbs" "${PBS_VARIANT}" "${PBS_VERSION}" "${ACCT_FILES[@]}" "${OUTPUT_FILE}"
+
+sje_finish_export "PBS" "${OUTPUT_FILE}"
+sje_next_steps "${OUTPUT_FILE}" "pbs"

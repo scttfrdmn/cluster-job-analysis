@@ -58,7 +58,7 @@ gh project view 24 --owner scttfrdmn
 ├── export_*.sh              # Scheduler-specific export scripts
 ├── anonymize_cluster_data.sh # Data anonymization
 ├── lib/
-│   ├── common.sh            # Shared shell helpers (sje_python)
+│   ├── common.sh            # Shared shell helpers; loads validation.sh and security_logging.sh
 │   ├── sje.py               # Launcher: sje.py <module> [args]
 │   └── sjexport/            # All Python: one module per export step, plus shared helpers
 ├── security_logging.sh      # Security audit logging
@@ -93,7 +93,7 @@ gh project view 24 --owner scttfrdmn
 
 4. **Testing** (`test_exports.sh`, `security_tests.sh`)
    - 9 core tests (Python, Bash, syntax, anonymization, permissions)
-   - 20 security fuzzing tests (injection attacks, module hijacking)
+   - 23 security fuzzing tests (injection attacks, module hijacking, output permissions)
    - All must pass before deployment
 
 ## Security Standards
@@ -107,7 +107,7 @@ gh project view 24 --owner scttfrdmn
 - ✅ Sensitive files MUST have 600 permissions
 - ✅ NO command injection vulnerabilities
 - ✅ NO path traversal vulnerabilities
-- ✅ Security tests MUST pass (20/20)
+- ✅ Security tests MUST pass (23/23)
 
 ### Security Scanning
 
@@ -121,29 +121,27 @@ All scans must pass. See `.github/workflows/security.yml`.
 
 ### Adding New Code
 
-When adding new code:
+When adding new code, source `lib/common.sh`. It loads `validation.sh` and
+`security_logging.sh`, sets `umask 077`, and provides the shared steps:
 
-1. **Input validation**: Use `validation.sh` functions
+1. **Input validation**: Use `validation.sh` functions, or the date helpers
    ```bash
-   source validation.sh
-   validate_date_format "$date"
+   source "${SCRIPT_DIR}/lib/common.sh"
+   START_DATE=$(sje_date_arg slurm start "${1:-}") || exit 1   # validated, logged on failure
+   END_DATE=$(sje_date_arg slurm end "${2:-}") || exit 1
+   sje_check_range slurm "${START_DATE}" "${END_DATE}"
    validate_file_path "$file"
    ```
 
 2. **Security logging**: Log security events
    ```bash
-   source security_logging.sh
-   log_export_start "$scheduler" "$@"
-   log_export_complete "$scheduler" "$records" "$output"
+   log_export_start "$scheduler" "start=${START_DATE} end=${END_DATE} output=${OUTPUT_FILE}"
+   sje_finish_export "$scheduler" "${OUTPUT_FILE}"   # chmod 600, checksum, log_export_complete
    ```
 
 3. **Error handling**: Sanitize errors in non-VERBOSE mode
    ```bash
-   if [ -z "${VERBOSE:-}" ]; then
-       echo "ERROR: Operation failed" >&2
-   else
-       echo "ERROR: Detailed error: $error_detail" >&2
-   fi
+   sje_die "Operation failed" "$error_detail"   # detail shown only with VERBOSE=1
    ```
 
 4. **File permissions**: Set secure permissions
@@ -157,7 +155,7 @@ When adding new code:
 
 All changes must pass:
 - ✅ `./test_exports.sh` - 9 core tests
-- ✅ `./security_tests.sh` - 20 security tests
+- ✅ `./security_tests.sh` - 23 security tests
 - ✅ `./lint_python.sh` - Python linting (if ruff installed)
 - ✅ `./run_bandit.sh` - Python security scan (if bandit installed)
 - ✅ `./run_shellcheck.sh` - Bash linting (if shellcheck installed)
@@ -182,7 +180,7 @@ See `.github/workflows/security.yml`.
 ### Bash
 
 - Use `set -euo pipefail` at script start
-- Source libraries: `source validation.sh`, `source security_logging.sh`
+- Source `lib/common.sh` (it loads `validation.sh` and `security_logging.sh`)
 - Validate all input before use
 - Log security events
 - Use `${var}` not `$var` (SC2250 - recommended, not required)

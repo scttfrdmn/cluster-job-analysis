@@ -241,6 +241,37 @@ test_result "Module hijack - every python3 call in the scripts runs isolated (-I
 rm -rf "${HIJACK_DIR}"
 
 echo ""
+echo -e "${BLUE}Category 7: Export Argument and Output Protection Tests${NC}"
+echo "Testing argument checks that don't depend on a scheduler being installed..."
+echo ""
+
+# Mock scheduler commands, so these tests reach the code under test on any machine
+MOCK_DIR=$(mktemp -d)
+mkdir "${MOCK_DIR}/bin" "${MOCK_DIR}/work"
+printf '#!/bin/bash\ncat "%s"\n' "${REPO_DIR}/tests/fixtures/htcondor/condor_history.txt" > "${MOCK_DIR}/bin/condor_history"
+printf '#!/bin/bash\ncat "%s"\n' "${REPO_DIR}/tests/fixtures/uge/qacct.txt" > "${MOCK_DIR}/bin/qacct"
+chmod +x "${MOCK_DIR}/bin/condor_history" "${MOCK_DIR}/bin/qacct"
+MOCK_RUN="cd '${MOCK_DIR}/work' && PATH='${MOCK_DIR}/bin':\"\${PATH}\""
+
+# Test 7.1: the HTCondor days argument goes into a ClassAd expression (#48)
+test_result "Argument injection - HTCondor days rewriting the constraint" \
+    "(${MOCK_RUN} '${REPO_DIR}/export_htcondor_data.sh' '1)) || (true')" \
+    1
+
+# Test 7.2: the same script accepts a plain number, so 7.1 failed on validation
+test_result "Valid input - HTCondor days" \
+    "(${MOCK_RUN} '${REPO_DIR}/export_htcondor_data.sh' 30)" \
+    0
+
+# Test 7.3: job exports hold real user names, so they must be owner-only even
+# when the caller's umask would allow others to read them (#49)
+test_result "File permissions - job export is 600 under umask 022" \
+    "(umask 022 && ${MOCK_RUN} '${REPO_DIR}/export_uge_data.sh' 01/15/2024 01/15/2024 && [[ \"\$(stat -c '%a' uge_jobs_with_users_*.csv 2>/dev/null || stat -f '%Lp' uge_jobs_with_users_*.csv)\" == 600 ]])" \
+    0
+
+rm -rf "${MOCK_DIR}"
+
+echo ""
 echo "================================================================"
 echo "SECURITY TEST RESULTS"
 echo "================================================================"
