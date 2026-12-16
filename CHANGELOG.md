@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-15
+
+Security release. Upgrade if you run any exporter or the anonymizer, especially
+under `sudo`.
+
 ### Security
 - **All scripts**: embedded Python now runs with `python3 -I`. It ran as
   `python3 -`, which puts the current directory first on `sys.path`, so a
@@ -486,6 +491,7 @@ exports.
 
 ## Version History
 
+- **[1.4.1]** - 2026-12-15 - Security: embedded Python no longer imports from the working directory; config bundle fixed
 - **[1.4.0]** - 2026-12-15 - Anonymizer project grouping, UGE memory in MB, lint fixed
 - **[1.3.0]** - 2026-12-14 - Full anonymization, SLURM step usage and runaway flag, no made-up values
 - **[1.2.6]** - 2026-05-29 - PBS integration test, bats in CI, shellcheck autofix
