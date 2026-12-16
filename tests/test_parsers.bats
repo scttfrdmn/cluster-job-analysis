@@ -1084,14 +1084,6 @@ UGE_MEM_EXPECTED=(
     done
 }
 
-@test "UGE memory: qacct_mem_mb is the same code in both exporters" {
-    extract() {
-        awk '/^# BEGIN qacct_mem_mb/,/^# END qacct_mem_mb/' "$REPO_ROOT/$1"
-    }
-    [ -n "$(extract export_uge_comprehensive.sh)" ]
-    diff <(extract export_uge_comprehensive.sh) <(extract export_uge_data.sh)
-}
-
 @test "No made-up values: HTCondor leaves missing group, CPUs and nodes blank" {
     run_python_block export_htcondor_data.sh 1 \
         "$FIXTURES/htcondor/condor_history_missing.txt" "$TMPDIR/out.csv" htcondor test

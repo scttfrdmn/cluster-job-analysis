@@ -153,7 +153,7 @@ PYEOF
 
 @test "anonymize: every column written by a job exporter is reviewed" {
     local script
-    for script in "$REPO_ROOT"/export_with_users.sh "$REPO_ROOT"/export_*_data.sh "$REPO_ROOT"/export_*_comprehensive.sh; do
+    for script in "$REPO_ROOT"/lib/sjexport/*_jobs.py "$REPO_ROOT"/lib/sjexport/*_jobs_basic.py; do
         python3 - "$script" > in.csv << 'PY'
 import re
 import sys

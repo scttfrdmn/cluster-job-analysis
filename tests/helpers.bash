@@ -8,45 +8,59 @@ load_validation() {
     source "$REPO_ROOT/validation.sh"
 }
 
-# Extract and run the Nth Python block from an export script.
-# Supports optional env var prefix (e.g. DEBUG=1 VERBOSE=1).
-# Usage: run_python_block <script> <block_num> [args...]
+# Module in lib/sjexport that replaced the Nth embedded Python block of a script.
+sje_module_for() {
+    case "$1:$2" in
+        export_with_users.sh:1) echo slurm_jobs ;;
+        export_slurm_cluster_config.sh:1) echo slurm_config_summary ;;
+        export_lsf_comprehensive.sh:1) echo lsf_jobs ;;
+        export_lsf_data.sh:1) echo lsf_jobs_basic ;;
+        export_lsf_cluster_config.sh:1) echo lsf_config ;;
+        export_lsf_cluster_config.sh:2) echo lsf_config_summary ;;
+        export_pbs_comprehensive.sh:1) echo pbs_jobs ;;
+        export_pbs_data.sh:1) echo pbs_jobs_basic ;;
+        export_pbs_cluster_config.sh:1) echo pbs_config ;;
+        export_pbs_cluster_config.sh:2) echo pbs_config_summary ;;
+        export_uge_comprehensive.sh:1) echo uge_jobs ;;
+        export_uge_data.sh:1) echo uge_jobs_basic ;;
+        export_uge_cluster_config.sh:1) echo uge_config ;;
+        export_uge_cluster_config.sh:2) echo uge_config_summary ;;
+        export_htcondor_data.sh:1) echo htcondor_jobs ;;
+        export_cluster_configs_all.sh:1) echo bundle_uge_config ;;
+        export_cluster_configs_all.sh:2) echo bundle_pbs_config ;;
+        export_cluster_configs_all.sh:3) echo bundle_lsf_config ;;
+        anonymize_cluster_data.sh:1) echo anonymize ;;
+        *) return 1 ;;
+    esac
+}
+
+# Run a lib/sjexport module the way the scripts do, with fixture files in
+# place of real scheduler output.
+# Usage: run_module <module> [args...]
+run_module() {
+    python3 -I -B "$REPO_ROOT/lib/sje.py" "$@"
+}
+
+# Run the module behind a script's Nth Python step (the scripts used to embed
+# these as heredocs).
+# Usage: run_python_block <script> <block_number> [args...]
 run_python_block() {
     local script="$1"
     local block_num="${2:-1}"
     shift 2
-    local py_tmp
-    py_tmp=$(mktemp /tmp/bats_parser_XXXXXX.py)
-
-    awk -v target="$block_num" '
-        /^[ \t]*python3 (-I )?- .*<</ { count++; if (count == target) { found=1; next } }
-        found && /^PYTHON_EOF/ { exit }
-        found { print }
-    ' "$REPO_ROOT/$script" > "$py_tmp"
-
-    python3 "$py_tmp" "$@"
-    local rc=$?
-    rm -f "$py_tmp"
-    return $rc
+    local module
+    if ! module=$(sje_module_for "$script" "$block_num"); then
+        echo "No module for $script block $block_num" >&2
+        return 1
+    fi
+    run_module "$module" "$@"
 }
 
-# Run a Python heredoc block extracted from an export script directly,
-# passing fixture files in place of real scheduler output.
-# Usage: run_python_parser <script> <fixture_file> [extra_args...]
-#   Extracts the first PYTHON_EOF block from <script>, writes it to a
-#   temp file, and runs it with the provided arguments.
+# Usage: run_python_parser <script> [args...]   (the script's first step)
 run_python_parser() {
-    local script="$1"; shift
-    local py_tmp
-    py_tmp=$(mktemp /tmp/bats_parser_XXXXXX.py)
-
-    # Extract the Python block (everything between the first python3 -I - ... << 'PYTHON_EOF' and PYTHON_EOF)
-    awk '/^[ \t]*python3 (-I )?- .*<</{found=1; next} found && /^PYTHON_EOF/{exit} found{print}' "$REPO_ROOT/$script" > "$py_tmp"
-
-    python3 "$py_tmp" "$@"
-    local rc=$?
-    rm -f "$py_tmp"
-    return $rc
+    local script="$1"
+    shift
+    run_python_block "$script" 1 "$@"
 }
 
 # Assert a CSV output file has exactly N data rows (not counting header)

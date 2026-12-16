@@ -57,6 +57,10 @@ gh project view 24 --owner scttfrdmn
 .
 ├── export_*.sh              # Scheduler-specific export scripts
 ├── anonymize_cluster_data.sh # Data anonymization
+├── lib/
+│   ├── common.sh            # Shared shell helpers (sje_python)
+│   ├── sje.py               # Launcher: sje.py <module> [args]
+│   └── sjexport/            # All Python: one module per export step, plus shared helpers
 ├── security_logging.sh      # Security audit logging
 ├── validation.sh            # Input validation library
 ├── test_exports.sh          # Test harness
@@ -188,7 +192,15 @@ See `.github/workflows/security.yml`.
 
 ### Python
 
-- Embedded in bash heredocs: `python3 -I - "$arg" << 'PYTHON_EOF'` (always `-I`, so the current directory is never on `sys.path`)
+- Lives in `lib/sjexport/`, one module per export or anonymize step, with shared
+  helpers in `common.py` and `units.py`. Shell scripts never embed Python
+  (`lint_python.sh` fails if they do)
+- Run from a script with `sje_python <module> args` (from `lib/common.sh`), which
+  runs `python3 -I -B lib/sje.py`: isolated mode keeps the working directory off
+  `sys.path`, and `-B` avoids root-owned `__pycache__` under sudo
+- Module-level code is imports, constants and functions only (importable by unit
+  tests); the script flow goes under `if __name__ == '__main__':`
+- Python 3.6 compatible
 - Follow PEP 8 (enforced by ruff)
 - Use standard library only (no external dependencies)
 - Handle errors gracefully

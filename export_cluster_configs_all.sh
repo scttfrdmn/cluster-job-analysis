@@ -6,6 +6,10 @@
 
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/common.sh
+source "${SCRIPT_DIR}/lib/common.sh"
+
 OUTPUT_DIR="cluster_configs_$(date +%Y%m%d)"
 mkdir -p "${OUTPUT_DIR}"
 
@@ -44,40 +48,7 @@ if command -v qhost &> /dev/null; then
     qhost -F -xml > "${OUTPUT_DIR}/uge_hosts.xml"
 
     # Parse XML to CSV
-    python3 -I - "${OUTPUT_DIR}/uge_hosts.xml" "${OUTPUT_DIR}/uge_config.csv" << 'PYTHON_EOF'
-import csv
-import sys
-import xml.etree.ElementTree as ET
-
-tree = ET.parse(sys.argv[1])
-root = tree.getroot()
-
-hosts = []
-for host in root.findall('.//host'):
-    hostname = host.get('name')
-    if hostname == 'global':
-        continue
-
-    host_data = {'hostname': hostname}
-
-    # Extract resource values
-    for hostvalue in host.findall('.//hostvalue'):
-        name = hostvalue.get('name')
-        value = hostvalue.text
-        if name in ['num_proc', 'mem_total', 'slots']:
-            host_data[name] = value
-
-    hosts.append(host_data)
-
-# Write CSV
-with open(sys.argv[2], 'w', newline='') as f:
-    fieldnames = ['hostname', 'num_proc', 'mem_total', 'slots']
-    writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction='ignore')
-    writer.writeheader()
-    writer.writerows(hosts)
-
-print(f"Exported {len(hosts)} hosts", file=sys.stderr)
-PYTHON_EOF
+    sje_python bundle_uge_config "${OUTPUT_DIR}/uge_hosts.xml" "${OUTPUT_DIR}/uge_config.csv"
     echo "  Exported: ${OUTPUT_DIR}/uge_config.csv"
 fi
 
@@ -92,53 +63,7 @@ if command -v pbsnodes &> /dev/null; then
     pbsnodes -a > "${OUTPUT_DIR}/pbs_nodes.txt"
 
     # Parse pbsnodes output to CSV
-    python3 -I - "${OUTPUT_DIR}/pbs_nodes.txt" "${OUTPUT_DIR}/pbs_config.csv" << 'PYTHON_EOF'
-import csv
-import sys
-
-nodes = []
-current_node = {}
-
-with open(sys.argv[1]) as f:
-    for raw in f:
-        line = raw.strip()
-        if not line:
-            continue
-
-        # A node name starts in column 1; its attributes are indented
-        if not raw[0].isspace():
-            if current_node:
-                nodes.append(current_node)
-            current_node = {'hostname': line}
-            continue
-
-        # Parse attributes
-        if '=' in line:
-            key, value = line.split('=', 1)
-            key = key.strip()
-            value = value.strip()
-
-            if key == 'state':
-                current_node['state'] = value
-            elif key == 'np':
-                current_node['cpus'] = value
-            elif key == 'resources_available.ncpus':
-                current_node['cpus'] = value
-            elif key == 'resources_available.mem':
-                current_node['memory'] = value
-
-    if current_node:
-        nodes.append(current_node)
-
-# Write CSV
-with open(sys.argv[2], 'w', newline='') as f:
-    fieldnames = ['hostname', 'cpus', 'memory', 'state']
-    writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction='ignore')
-    writer.writeheader()
-    writer.writerows(nodes)
-
-print(f"Exported {len(nodes)} nodes", file=sys.stderr)
-PYTHON_EOF
+    sje_python bundle_pbs_config "${OUTPUT_DIR}/pbs_nodes.txt" "${OUTPUT_DIR}/pbs_config.csv"
     echo "  Exported: ${OUTPUT_DIR}/pbs_config.csv"
 fi
 
@@ -158,51 +83,7 @@ if command -v bhosts &> /dev/null; then
     fi
 
     # Parse bhosts output
-    python3 -I - "${OUTPUT_DIR}/lsf_hosts.txt" "${OUTPUT_DIR}/lsf_config.csv" "${OUTPUT_DIR}/lsf_lshosts.txt" << 'PYTHON_EOF'
-import csv
-import os
-import sys
-
-
-def read_table(path):
-    """Read whitespace-separated bhosts/lshosts output into dicts by header name."""
-    rows = []
-    with open(path) as f:
-        header = f.readline().split()
-        for line in f:
-            parts = line.split()
-            if parts:
-                rows.append(dict(zip(header, parts)))
-    return rows
-
-
-# CPU counts come from lshosts. bhosts' MAX is the job slot limit, not a CPU
-# count, so it goes in max_jobs.
-ncpus = {}
-if len(sys.argv) > 3 and os.path.exists(sys.argv[3]):
-    for row in read_table(sys.argv[3]):
-        ncpus[row.get('HOST_NAME', '')] = row.get('ncpus', '')
-
-hosts = []
-for row in read_table(sys.argv[1]):
-    name = row.get('HOST_NAME', '')
-    max_jobs = row.get('MAX', '')
-    hosts.append({
-        'hostname': name,
-        'status': row.get('STATUS', ''),
-        'cpus': ncpus.get(name, ''),
-        'max_jobs': '' if max_jobs == '-' else max_jobs,
-    })
-
-# Write CSV
-with open(sys.argv[2], 'w', newline='') as f:
-    fieldnames = ['hostname', 'status', 'cpus', 'max_jobs']
-    writer = csv.DictWriter(f, fieldnames=fieldnames)
-    writer.writeheader()
-    writer.writerows(hosts)
-
-print(f"Exported {len(hosts)} hosts", file=sys.stderr)
-PYTHON_EOF
+    sje_python bundle_lsf_config "${OUTPUT_DIR}/lsf_hosts.txt" "${OUTPUT_DIR}/lsf_config.csv" "${OUTPUT_DIR}/lsf_lshosts.txt"
     echo "  Exported: ${OUTPUT_DIR}/lsf_config.csv"
 fi
 

@@ -86,50 +86,16 @@ else
 fi
 echo ""
 
-# Test 4: Check Python syntax in embedded code
+# Test 4: Check Python syntax in lib/ (all Python the scripts run)
 echo "Test 4: Python syntax validation"
 SYNTAX_ERRORS=0
 
-for script in export_*.sh anonymize_cluster_data.sh; do
-    if [[ ! -f "${script}" ]]; then
-        continue
+while IFS= read -r py_file; do
+    if ! python3 -m py_compile "${py_file}" 2>/dev/null; then
+        echo "  → Syntax error in ${py_file}"
+        SYNTAX_ERRORS=$((SYNTAX_ERRORS + 1))
     fi
-
-    # Extract Python code
-    in_python=0
-    python_code=""
-    block_num=0
-
-    while IFS= read -r line; do
-        # Any form: python3 << 'PYTHON_EOF', python3 -I - "arg" << 'PYTHON_EOF'
-        if [[ "${line}" =~ python3([[:space:]]+-[^\<]*)?[[:space:]]*\<\<[[:space:]]*[\'\"]*PYTHON_EOF[\'\"]*[[:space:]]*$ ]]; then
-            in_python=1
-            python_code=""
-            continue
-        fi
-
-        if [[ "${line}" =~ ^PYTHON_EOF[[:space:]]*$ ]] && [[ "${in_python}" -eq 1 ]]; then
-            in_python=0
-            block_num=$((block_num + 1))
-
-            # Test syntax by writing to temp file
-            TEST_FILE="${TEMP_DIR}/syntax_test_${block_num}.py"
-            echo "${python_code}" > "${TEST_FILE}"
-
-            if ! python3 -m py_compile "${TEST_FILE}" 2>/dev/null; then
-                echo "  → Syntax error in ${script} (block ${block_num})"
-                SYNTAX_ERRORS=$((SYNTAX_ERRORS + 1))
-            fi
-
-            python_code=""
-            continue
-        fi
-
-        if [[ "${in_python}" -eq 1 ]]; then
-            python_code="${python_code}${line}"$'\n'
-        fi
-    done < "${script}"
-done
+done < <(find lib -name '*.py'; echo standardize_cluster_config.py)
 
 if [[ "${SYNTAX_ERRORS}" -eq 0 ]]; then
     pass_test "No Python syntax errors found"
