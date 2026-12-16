@@ -43,8 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `export_slurm_cluster_config.sh` split sinfo's fields on commas, but GRES
     holds commas when a node has several (`gpu:a100:4,shard:8`), so those rows
     gained columns and Partition and State moved. The CSV is now written by
-    `lib/sjexport/slurm_config.py`. A node in several partitions was counted
-    only in the last one. A failed sinfo now stops the export.
+    `lib/sjexport/slurm_config.py`, also for `export_cluster_configs_all.sh`.
+    A node in several partitions was counted only in the last one. A failed
+    sinfo now stops the export.
   - `export_pbs_cluster_config.sh` wrote `1` for a missing CPU count, `0` for
     missing memory and `unknown` for a missing state (#25). It never read
     Torque's memory, which is in the `status` line (`physmem`). PBS Pro sizes

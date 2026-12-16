@@ -472,6 +472,15 @@ run_bundle() {
     bundle_dir=$(ls -d "$TEST_DIR"/cluster_configs_* 2>/dev/null | head -1)
 }
 
+@test "cluster configs bundle: SLURM GRES with commas stays in its column" {
+    mock_command sinfo "$FIXTURES/slurm/sinfo_nodes.txt"
+    run_bundle
+    [ "$status" -eq 0 ]
+    assert_csv_rows "$bundle_dir/slurm_config.csv" 8
+    assert_csv_field "$bundle_dir/slurm_config.csv" 3 Gres "gpu:a100:4(S:0-1),shard:8"
+    assert_csv_field "$bundle_dir/slurm_config.csv" 3 State allocated
+}
+
 @test "cluster configs bundle: UGE hosts parsed from qhost XML" {
     mock_command qhost "$FIXTURES/uge/qhost_F.xml"
     run_bundle

@@ -27,9 +27,10 @@ sje_module_for() {
         export_uge_cluster_config.sh:1) echo uge_config ;;
         export_uge_cluster_config.sh:2) echo uge_config_summary ;;
         export_htcondor_data.sh:1) echo htcondor_jobs ;;
-        export_cluster_configs_all.sh:1) echo bundle_uge_config ;;
-        export_cluster_configs_all.sh:2) echo bundle_pbs_config ;;
-        export_cluster_configs_all.sh:3) echo bundle_lsf_config ;;
+        export_cluster_configs_all.sh:1) echo slurm_config ;;
+        export_cluster_configs_all.sh:2) echo bundle_uge_config ;;
+        export_cluster_configs_all.sh:3) echo bundle_pbs_config ;;
+        export_cluster_configs_all.sh:4) echo bundle_lsf_config ;;
         anonymize_cluster_data.sh:1) echo anonymize ;;
         *) return 1 ;;
     esac
