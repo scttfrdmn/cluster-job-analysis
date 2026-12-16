@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-15
+
 ### Added
 - **Output formats**: every job exporter takes `--format csv|json|jsonl`.
   JSON is one array of objects and JSON Lines one object per line, with the
