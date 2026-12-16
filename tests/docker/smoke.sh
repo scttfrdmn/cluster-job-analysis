@@ -83,6 +83,26 @@ anonymize() {
     echo "  ok: anon_${csv}"
 }
 
+# su <csv glob>: su_report.sh on the export gives SUs for at least one job
+# and a summary by user
+su() {
+    local csv
+    csv=$(compgen -G "$1" | grep -v '_su' | head -1 || true)
+    [[ -n "${csv}" ]] || return 0
+    echo "- su_report.sh ${csv}"
+    if ! bash "${REPO_DIR}/su_report.sh" "${csv}" su > su.log 2>&1; then
+        fail "su_report.sh on ${csv} failed; its output:"
+        sed 's/^/    /' su.log >&2
+        return 1
+    fi
+    if ! python3 -I -c 'import csv, sys; assert any(r["su"] for r in csv.DictReader(open(sys.argv[1])))' \
+            su_su.csv; then
+        fail "su_su.csv has no job with an SU"
+    fi
+    [[ -f su_su_by_user.csv ]] || fail "no su_su_by_user.csv"
+    echo "  ok: su_su.csv, $(compgen -G 'su_su_by_*.csv' | grep -vc sha256) summaries"
+}
+
 # check_jsonl <script> <glob>: after <script> --incremental --format jsonl,
 # one JSON Lines file matching, every line an object, owner-only, with its
 # checksum and the script's state file
@@ -117,6 +137,7 @@ smoke() {
     work=$(mktemp -d)
     echo "== ${scheduler} (in ${work})"
     (
+        FAILURES=0  # this scheduler's own count, added to the total below
         cd "${work}"
         export PATH="${DOCKER_DIR}/mock-bin/${scheduler}:${PATH}"
         case "${scheduler}" in
@@ -124,11 +145,13 @@ smoke() {
                 run_exporter export_with_users.sh 2024-01-15 2024-01-15 && check_csv 'slurm_jobs_with_users_*.csv'
                 run_exporter export_slurm_cluster_config.sh && check_csv 'slurm_cluster_config_*.csv'
                 anonymize 'slurm_jobs_with_users_*.csv'
+                su 'slurm_jobs_with_users_*.csv'
                 run_exporter export_with_users.sh --incremental --format jsonl 2024-01-15 2024-01-15 \
                     && check_jsonl export_with_users.sh 'slurm_jobs_with_users_*.jsonl'
                 ;;
             lsf)
                 run_exporter export_lsf_comprehensive.sh 2024/01/15 2024/01/15 && check_csv 'lsf_jobs_with_users_*.csv'
+                su 'lsf_jobs_with_users_*.csv'
                 rm -f lsf_jobs_with_users_*
                 run_exporter export_lsf_data.sh 2024/01/15 2024/01/15 && check_csv 'lsf_jobs_with_users_*.csv'
                 run_exporter export_lsf_cluster_config.sh && check_csv 'lsf_cluster_config_*.csv'
@@ -139,6 +162,7 @@ smoke() {
             pbs)
                 export PBS_ACCT_DIR="${FIXTURES}/pbs"
                 run_exporter export_pbs_comprehensive.sh 20240115 20240115 && check_csv 'pbs_jobs_with_users_*.csv'
+                su 'pbs_jobs_with_users_*.csv'
                 rm -f pbs_jobs_with_users_*
                 run_exporter export_pbs_data.sh 20240115 20240115 && check_csv 'pbs_jobs_*.csv'
                 run_exporter export_pbs_cluster_config.sh && check_csv 'pbs_cluster_config_*.csv'
@@ -148,6 +172,7 @@ smoke() {
                 ;;
             uge)
                 run_exporter export_uge_comprehensive.sh 01/15/2024 01/15/2024 && check_csv 'uge_jobs_with_users_*.csv'
+                su 'uge_jobs_with_users_*.csv'
                 rm -f uge_jobs_with_users_*
                 run_exporter export_uge_data.sh 01/15/2024 01/15/2024 && check_csv 'uge_jobs_*.csv'
                 run_exporter export_uge_cluster_config.sh && check_csv 'uge_cluster_config_*.csv'
@@ -158,6 +183,7 @@ smoke() {
             htcondor)
                 run_exporter export_htcondor_data.sh 30 && check_csv 'htcondor_jobs_with_users_*.csv'
                 anonymize 'htcondor_jobs_with_users_*.csv'
+                su 'htcondor_jobs_with_users_*.csv'
                 run_exporter export_htcondor_data.sh --incremental --format jsonl 30 \
                     && check_jsonl export_htcondor_data.sh 'htcondor_jobs_with_users_*.jsonl'
                 ;;

@@ -56,6 +56,7 @@ bats tests/
 | `tests/test_debug_modes.bats` | `VERBOSE=1`, `DEBUG=1` and the field coverage summary |
 | `tests/test_validation.bats` | `validation.sh` date, days, path and injection checks |
 | `tests/test_export_common.bats` | What every job exporter shares through `lib/common.sh`: 600 output and checksum, audit log entries, date defaults and range checks, the HTCondor days argument, PBS compressed accounting files, next-steps text that names only real files |
+| `tests/test_su_report.bats` | `su_report.sh`: SU columns and summaries, weights and custom formulas, `--period`, JSON Lines, refusing formulas that aren't arithmetic, option and path checks, anonymizing the summaries with the job export's mapping |
 | `tests/test_formats_incremental.bats` | The options every job exporter takes: `--format` (JSON and JSON Lines output, checksum, conversion in the anonymizer), `--incremental` (first run, up to date, state from each date format, `--state-file`, `--reset`, bad or foreign state files, HTCondor's window, SLURM's ended-jobs query and whole end day, UGE's lookback and end-time filter), and option errors |
 
 ### Python unit tests
@@ -135,8 +136,9 @@ docker compose run --rm slurm ./export_with_users.sh 2024-01-15 2024-01-15
 There is one service per scheduler (`slurm`, `lsf`, `pbs`, `uge`, `htcondor`).
 Each runs `tests/docker/smoke.sh <scheduler>`: every exporter for that
 scheduler on a day of the fixtures, then a check that each CSV has rows, is
-mode 600 and has its checksum, then the anonymizer on the job CSV. The smoke
-test also runs without Docker (`tests/docker/smoke.sh all`). Rebuild the image
+mode 600 and has its checksum, then the anonymizer and `su_report.sh` on the
+job CSV, and the main job exporter once more with `--incremental --format
+jsonl` (JSON Lines output and state file, both 600). The smoke test also runs without Docker (`tests/docker/smoke.sh all`). Rebuild the image
 after changing files (`docker compose build`).
 
 ## Running Python Linting

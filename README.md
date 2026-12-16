@@ -585,6 +585,59 @@ pass `--yes` to continue anyway.
 
 ---
 
+## Service Units
+
+`su_report.sh` adds service units (SUs) to any job export, CSV, JSON or JSON
+Lines, anonymized or not, and summarizes them:
+
+```bash
+./su_report.sh slurm_jobs_with_users_20240131.csv                 # SU = core-hours
+./su_report.sh --config su.ini --by user,account --period month jobs.csv jobs
+```
+
+It writes `<prefix>_su.<ext>`, the jobs with these columns added:
+
+| Column | Meaning |
+|--------|---------|
+| `core_hours` | CPUs x `walltime_used` hours. CPUs are the first of `cpus_alloc`, `cpus_req`, `cpus` and `slots` the job has |
+| `cpu_hours` | `cpu_time_used` in hours |
+| `gpu_hours` | GPUs (`gpu_count`, else `gpu_req`) x walltime hours. 0 for a job without GPUs when the export reports GPUs; blank when it doesn't |
+| `mem_gb_hours` | `mem_used` in GB x walltime hours. `mem_used` is the peak the scheduler reports (per task on SLURM), not the memory allocated |
+| `su_weight` | The weight for the job's partition, queue or node type |
+| `su` | The model's value x `su_weight` |
+
+and one summary per `--by` column, `<prefix>_su_by_<column>.csv`, with each
+value's jobs, total hours, total SU and SU per job, largest first. The
+default is user, account, and partition or queue. `--period day|week|month`
+splits each summary by when jobs ended.
+
+A value the export lacks leaves the columns that need it blank; the report
+says how many jobs have no SU, and they count as no hours in the summaries.
+The basic exporters (`export_lsf_data.sh`, `export_pbs_data.sh`,
+`export_uge_data.sh`) have no `walltime_used`, so use the comprehensive ones.
+
+**Models and weights** come from an INI file; [`su.example.ini`](su.example.ini)
+documents every setting:
+
+| `[model] type` | SU before the weight |
+|----------------|----------------------|
+| `core_hours` (default) | CPUs x walltime hours |
+| `cpu_hours` | CPU time used, in hours |
+| `normalized` | `cpu_factor` x core_hours + `memory_factor` x mem_gb_hours + `gpu_factor` x gpu_hours |
+| `custom` | `[custom] formula`, such as `max(core_hours, cpu_hours) + 4 * gpu_hours` |
+
+A custom formula is arithmetic only (numbers, `+ - * / // %`, parentheses,
+`min`, `max`, `abs` and the variables listed in the example). It is parsed and
+checked, never run as code, and anything else is refused. Weights are matched
+against the partition, queue and node type names, in any case; on anonymized
+data, use the anonymized names (`partition_0001`).
+
+The outputs are owner-only (600), with checksums. The summaries have user
+and account names: anonymize them with the job export's mapping file, so
+their IDs match, or run the report on the anonymized export.
+
+---
+
 ## Testing and Quality Assurance
 
 ### Run All Checks

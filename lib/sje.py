@@ -18,6 +18,7 @@ MODULES = (
     'output_format',
     'pbs_config', 'pbs_config_summary', 'pbs_jobs', 'pbs_jobs_basic',
     'slurm_config', 'slurm_config_summary', 'slurm_jobs',
+    'su',
     'uge_config', 'uge_config_summary', 'uge_jobs', 'uge_jobs_basic',
 )
 
